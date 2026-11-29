@@ -8,6 +8,7 @@ import { parseDemoBTCMarketTest, type DemoBTCMarketTest } from "../lib/demo-btc-
 import { DemoBTCTestReport } from "./demo-btc-test";
 import { DemoMarketOrder } from "./demo-market-order";
 import { DemoSignalsPanel } from "./demo-signals";
+import { DemoPositions } from "./demo-positions";
 
 const money = (v: string | null) => v === null ? "—" :
   `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(Number(v))} USDT`;
@@ -91,13 +92,7 @@ export function DemoAccountPanel({ tenantId, csrf, marketTest = false }: { tenan
       </div>
       <div className="section-heading"><h3>Offene Demo-Positionen</h3><span className="count">{data.positions.length}</span></div>
       {!data.positions.length ? <p>Zum angezeigten Zeitpunkt waren keine offenen Futures-Positionen vorhanden.</p> :
-        <div className="table-scroll"><table><thead><tr><th>Asset</th><th>Richtung</th><th>Menge</th>
-          <th>Ø Einstieg</th><th>Markpreis</th><th>Unrealisiert</th><th>Hebel</th><th>Margin</th><th>Liquidationspreis</th></tr></thead>
-          <tbody>{data.positions.map(p => <tr key={`${p.symbol}:${p.side}`}><td><strong>{p.symbol}</strong></td>
-            <td>{p.side === "long" ? "Long" : "Short"}</td><td>{p.quantity}</td><td>{money(p.entry_price)}</td>
-            <td>{money(p.mark_price)}</td><td>{money(p.unrealized_pnl)}</td>
-            <td>{p.leverage === null ? "—" : `${Number(p.leverage)}×`}</td>
-            <td>{p.margin_mode === "isolated" ? "Isoliert" : "Cross"}</td><td>{money(p.liquidation_price)}</td></tr>)}</tbody></table></div>}
+        <DemoPositions tenantId={tenantId} accountId={data.account_id} positions={data.positions} stale={stale || !!error} />}
     </>}
     {data && <DemoSignalsPanel key={`${tenantId}:${data.account_id}`} tenantId={tenantId}
       accountId={data.account_id} positions={data.positions} csrf={csrf} />}

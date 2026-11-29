@@ -66,6 +66,19 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+29.11.2026: Nutzer bestätigt funktionierende RSI-Anzeige und zwei echte
+automatische Demo-Baskets AVAX/XRP. [Positionskarten](
+bitget-demo-basket-positions.md) mit bestätigter Margin, eingefrorenem
+Rangebudget, letzter Stufenpreis×95%/RSI-Bedingung und aktivem Kernelstop/
+Netto-Schätzung implementiert und ausgerollt.83 Python-/47 Nodefälle/
+Typprüfung/beide Builds grün. Aktueller nativer Vollrestore bestätigt
+AVAX92,7/Margin292,932 und XRP636/Margin292,6554, jeweils3333,30349287
+allokiert. Stop noch nicht aktiv; Nachkaufgrenzen6,004/.8742USDT.
+Sechs andere Dienste/Images/Key1/1/Originalhashes/technisches8 und aktueller
+Journalpräfix erhalten. Kein neuer Handelsalgorithmus oder Anzeigeauftrag.
+Erste native Strategie-Fillabnahme abgeschlossen; weitere Nachkäufe/
+Trailing-Ausstiege werden nur bei tatsächlichen Signalen geprüft.
+
 25.11.2026: PR130/main`7121439` bestätigt; automatischer Demohandel weiterhin
 aktiv. Der [RSI-Leseweg](bitget-demo-h1-signals.md) hatte einen eigenen
 Antwortfehler: gültige Signalberichte wurden im privaten HTTP-Dienst gegen

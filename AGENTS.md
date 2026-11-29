@@ -7,6 +7,30 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
+- PR131 mergedf0ef2c1 verified. User confirms working RSI and two actual
+  automatic Long/isolated2x Demo entries AVAX92.7/XRP636 on20261129.
+  Native journal restoration corroborates both confirmed first stages:
+  average6.32/.9203, own margin292.932/292.6554; actual frozen range
+ 3333.30349287 each. First strategy fill acceptance DONE; later actual
+  add-ons/trailed exits remain signal-dependent acceptance.
+  Own signed read-only basket projection/cards add margin/frozen full
+  budget/last-stage95% floor/RSI gates/exact active kernel stop and net
+  cycle estimate incl.actual fees/funding + declared adverse exit costs.
+  Percent denominator is actual cycle stage margin. No fabricated
+  native stop order/guaranteed execution; pending estimates stay unknown.
+  Original Control GET/current actor/key/epoch, private UID10003/GID10002/
+ 640/HMAC/domain/fresh30s reader; same native quantity/average/tick matching
+  before cards. No financial reducer/journal-schema/order change.
+ 83 pinned Python/47 Node/full typecheck/two builds green; actual restored
+  projection -> pinned browser parser green, only interop IDs synthetic.
+  Cockpit+display-only worker rollout complete; six other services/images/
+  original private hashes/key1/1/technical8/current journal prefix retained.
+  Actual restore Running, current signed projection read by Cockpit UID,
+  TLS200/control+account anonymous401. Private before/active/image receipts
+  infra/local/demo-basket-positions/rollout-*. First acceptance script
+  used wrong receipt field revision vs sequence; read-only final check
+  corrected without repeating deployment/restart. Preserve eight overlays
+  and compatible current worker state. See docs/bitget-demo-basket-positions.md.
 - PR130 merged7121439, GH/fetch verified. User reports Dashboard RSI503
   while automatic Demo remains running. Actual keyless monitor confirms
   seven assets; installed private HTTP result router wrongly sends signal

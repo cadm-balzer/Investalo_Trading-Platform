@@ -170,6 +170,7 @@ test("initial actual panel SSR offers refresh and invents no balances or positio
     "./demo-btc-test": { DemoBTCTestReport: () => null },
     "./demo-market-order": { DemoMarketOrder: () => null },
     "./demo-signals": { DemoSignalsPanel: () => null },
+    "./demo-positions": { DemoPositions: () => null },
     "../lib/demo-btc-test-contract": btcContract,
     "next/link": { default: ({ href, children }: any) => React.createElement("a", { href }, children) },
   });

@@ -29,6 +29,7 @@ from investalo_trading.futures_broker_journal import BrokerEntryJournal
 from investalo_trading.futures_ledger import LedgerMark
 from investalo_trading.capital_digest import digest
 from investalo_workers.futures_demo_h1_worker import DemoH1Worker
+from investalo_trading.futures_broker_view import basket_positions
 
 D = Decimal
 
@@ -170,6 +171,62 @@ class H1WorkerTests(unittest.TestCase):
         basket = self.f.journal.state.book.signal.economic.ledger.baskets[1]
         self.assertEqual((basket.quantity, basket.margin_committed), (self.native_quantity, self.native_margin))
         self.assertEqual(len(self.f.journal.state.book.signal.economic.stages), 1)
+
+    def test_position_view_uses_actual_margin_frozen_budget_and_last_fill_ceiling(self):
+        self.test_no_historical_buy_then_real_stage_margin_times2_and_native_fill()
+        state = self.f.journal.state
+        original = state.book.state_digest
+        row, = basket_positions(state)
+        plan = state.book.signal.profile.plan
+        self.assertEqual(D(row["invested_margin"]), self.native_margin)
+        self.assertEqual(D(row["allocated_capital"]), plan.budgets[1].capital)
+        self.assertEqual(D(row["next_buy_price"]), self.native_average*D(".95"))
+        self.assertEqual(row["next_buy_state"], "waiting_rearm")
+        self.assertIsNone(row["stop_price"])
+        self.assertIsNone(row["secured_profit_usdt"])
+        self.assertEqual(state.book.state_digest, original)
+        self.f.journal.append("native_limit", limit=7, expected_revision=state.revision, at=self.now())
+        self.assertEqual(basket_positions(self.f.journal.state)[0]["allocated_capital"], row["allocated_capital"])
+
+    def test_trailing_profit_estimate_uses_kernel_stop_actual_costs_and_cycle_margin(self):
+        self.test_no_historical_buy_then_real_stage_margin_times2_and_native_fill()
+        self.quote = D(65000)
+        self.worker.run_once(self.ports)
+        state = self.f.journal.state
+        row, = basket_positions(state)
+        signal = state.book.signal
+        b = signal.economic.ledger.baskets[1]
+        stop = signal.signals[1].stop
+        self.assertEqual(D(row["stop_price"]), stop)
+        self.assertIsNone(row["next_buy_price"])
+        self.assertEqual(row["next_buy_state"], "protected")
+        from decimal import localcontext
+        with localcontext() as ctx:
+            ctx.prec = 36
+            price = stop*(1-signal.profile.slippage)
+            expected = (b.realized_price_pnl+b.quantity*(price-b.average_entry)-b.entry_fees
+                -b.exit_fees+b.funding_net-b.quantity*price*signal.profile.plan.contracts[1].protective_exit_fee_rate)
+            self.assertEqual(D(row["secured_profit_usdt"]), expected)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_projection_failure_does_not_interrupt_worker_status_or_change_receipt(self):
+        from unittest.mock import patch
+        from investalo_credential_store.demo_h1_runtime import DemoH1Runtime
+        runtime = DemoH1Runtime.__new__(DemoH1Runtime)
+        runtime.key = KEY
+        runtime.journal = self.f.journal
+        runtime.last_control = SimpleNamespace(tenant_id=BINDING.owner.tenant_id,
+            account_id=BINDING.account_id, connection_id=BINDING.credential_ref,
+            storage_version=1, auth_epoch=1, revision=1)
+        before = self.f.journal.receipt
+        path = Path(self.f.temp.name)/"status.json"
+        with patch("investalo_credential_store.demo_h1_runtime.STATUS", path):
+            runtime.status("running", "waiting_for_h1_signal", True)
+            self.assertTrue(path.with_name("baskets.json").exists())
+            with patch("investalo_credential_store.demo_h1_runtime.basket_positions", side_effect=ValueError()):
+                runtime.status("running", "waiting_for_h1_signal", True)
+            self.assertTrue(json.loads(json.loads(path.read_text())["payload"])["execution_enabled"])
+        self.assertEqual(self.f.journal.receipt, before)
 
     def test_lost_post_ack_only_recovers_gets_and_never_duplicates_entry(self):
         self.warmed(); self.fresh_hour(); self.lost_ack = True

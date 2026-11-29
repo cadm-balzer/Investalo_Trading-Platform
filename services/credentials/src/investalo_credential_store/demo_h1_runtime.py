@@ -21,6 +21,7 @@ from investalo_bitget.futures_demo_warmup import DemoWarmupSource
 from investalo_trading.futures_broker_journal import BrokerEntryJournal, _profile
 from investalo_trading.futures_replay_journal import _open
 from investalo_trading.futures_broker_bootstrap import BrokerFlatAccount
+from investalo_trading.futures_broker_view import basket_positions
 from investalo_workers.futures_demo_h1_worker import DemoH1Worker
 from .demo_trading_runtime import configuration, ROOT, LOGIN, KEY_VERSION
 from .development_runtime import _read
@@ -201,6 +202,17 @@ class DemoH1Runtime:
             observed_at=clock().isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             journal_revision=self.journal.state.revision if self.journal else 0)
         atomic(STATUS, self.seal(value, STATUS_SCHEMA), mode=0o640)
+        if self.journal:
+            try:
+                purpose = "investalo-demo-h1-baskets/1"
+                view = {k: value[k] for k in ("tenant_id", "account_id", "connection_id", "storage_version",
+                    "auth_epoch", "control_revision", "observed_at", "journal_revision")}
+                view.update(schema=purpose, baskets=basket_positions(self.journal.state))
+                atomic(STATUS.with_name("baskets.json"), self.seal(view, purpose), mode=0o640)
+            except Exception:
+                # A disposable dashboard projection must never stop trading or
+                # alter the durable financial receipt. Old views expire in30s.
+                pass
 
     def once(self):
         control = self.control()
