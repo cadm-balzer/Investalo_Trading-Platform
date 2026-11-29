@@ -8,6 +8,19 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
+IP-015/IP-016: [Native Basket-Positionsanzeige](
+../bitget-demo-basket-positions.md) `DONE`,29.11.2026 ausgerollt:
+Margin/frozen Rangebudget/last-fill95%-Preisgrenze/RSI-Rearm/exakter
+Kernelstop/geschätzter Nettogewinn mit tatsächlichen Kosten und klarem
+Stufenmargin-Prozentbezug. Mobile Karten, eigener frischer signierter
+Readonly-Workerbericht über bestehenden authentifizierten Control-GET.
+83 Python-/47 Nodefälle/Typprüfung/beide Builds und tatsächlicher
+Restore->Browserparser grün. Cockpit+Anzeige-Worker renewed; sechs übrige
+Dienste/Images/Originalhashes/Key1/1/technisches8 und Journalpräfix erhalten.
+Erste automatische AVAX-/XRP-Fills vom Nutzer und restored Journal bestätigt.
+Spätere echte Nachkäufe/Trailing-Ausstiege und originale Kartenabnahme
+bleiben `IN_PROGRESS`; keine Signale erzwingen.
+
 IP-015/IP-016: [RSI-Antwortkorrektur](../bitget-demo-h1-signals.md) `DONE`
 und Executor-only ausgerollt nach PR130/main`7121439`. Tatsächlich aktiver
 H1-Worker unabhängig vom defekten Dashboard-Lesepfad bestätigt. Lokaler
@@ -25,9 +38,10 @@ nativer Plan/Margin-/Fundingpolicy/Orderconsumer/H1-Koordination/Heartbeat,
 Echte Profile/Warmup300/Runningstatus sowie tatsächlicher Neustart mit
 unverändertem Journal13 bestätigt. Acht Overlays, sechs übrige Dienste/
 Originalhashes/Key1/1/technisches8 erhalten.
-**Native Strategie-Fillabnahme `IN_PROGRESS`:** erstes echtes bestätigtes
-H1-RSI-Signal abwarten, tatsächlichen Einstieg/Fee/Margin/Position und
-späteren Nachkauf/Ausstieg prüfen. Keine erzwungene Teststrategieorder.
+**Erste native Strategie-Fillabnahme `DONE`**29.11.2026: tatsächliche
+AVAX-/XRP-Longpositionen und Margin im Restore bestätigt, Nutzer sieht
+beide bei Bitget. Spätere Nachkäufe/Trailing-Ausstiege `IN_PROGRESS`;
+keine erzwungene Teststrategieorder.
 
 IP-015/IP-016: [Dauerhafte Freigabe/native Startkette](
 ../bitget-demo-worker-authorization.md) `DONE` als eigener Consumer/

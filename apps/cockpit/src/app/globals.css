@@ -32,3 +32,13 @@
 .demo-signal-table td:nth-child(2) { min-width: 130px; }
 .demo-start-gate { padding: 1rem; margin-top: 1.5rem; background: #f3f7fa; border-radius: 10px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.demo-position-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; margin: 16px 0 24px; }
+.demo-position-card { padding: 20px; border: 1px solid var(--border); border-radius: 13px; background: #f8fafc; min-width: 0; }
+.demo-position-card h4 { margin: 0; font-size: 16px; }
+.demo-position-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.demo-position-values dt, .demo-position-strategy span { font-size: 11px; color: var(--muted); }
+.demo-position-values dd { margin: 6px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.demo-position-card small { display: block; font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
+.demo-position-strategy { display: grid; gap: 16px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.demo-position-strategy strong { display: block; margin-top: 5px; font-size: 16px; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .demo-position-card { padding: 16px; } .demo-position-values { gap: 14px 10px; } }

@@ -1,6 +1,7 @@
 import { canonicalUuid } from "./credential-action-contracts.ts";
 import { exactObject } from "./demo-account-contract.ts";
 import { DEMO_SIGNAL_SYMBOLS as SYMBOLS } from "./demo-signals-contract.ts";
+import { parseDemoBaskets, type DemoBaskets } from "./demo-basket-contract.ts";
 
 export const DEMO_START_CONFIRMATION = "H1-Demohandel mit 2× isoliert anfordern";
 export type DemoControlInput = {
@@ -12,6 +13,7 @@ export type DemoControl = {
   status: "not_started" | "start_requested" | "paused" | "authorization_changed";
   requested_at: string | null; worker_state: "not_installed" | "waiting" | "running" | "paused" | "blocked" | "offline";
   execution_enabled: boolean; worker_detail?: string; worker_seen_at?: string | null;
+  basket_view?: DemoBaskets | null;
 };
 const fail = () => new Error("DEMO_CONTROL_UNCONFIRMED");
 export function controlSettings(limit: unknown, assets: unknown) {
@@ -33,8 +35,10 @@ export function parseControlInput(value: unknown): DemoControlInput {
 export function parseDemoControl(value: unknown, tenant: string, account: string): DemoControl {
   const keys = ["schema", "tenant_id", "account_id", "revision", "basket_limit",
     "assets", "status", "requested_at", "worker_state", "execution_enabled"];
-  const v = exactObject(value, typeof value === "object" && value && "worker_detail" in value ?
-    [...keys, "worker_detail", "worker_seen_at"] : keys);
+  const fields = [...keys];
+  if (typeof value === "object" && value && "worker_detail" in value) fields.push("worker_detail", "worker_seen_at");
+  if (typeof value === "object" && value && "basket_view" in value) fields.push("basket_view");
+  const v = exactObject(value, fields);
   if (v.schema !== "investalo-demo-h1-control/1" || canonicalUuid(v.tenant_id) !== tenant ||
     canonicalUuid(v.account_id) !== account || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0 ||
     !["not_started", "start_requested", "paused", "authorization_changed"].includes(v.status as string) ||
@@ -48,5 +52,7 @@ export function parseDemoControl(value: unknown, tenant: string, account: string
       new Date(v.requested_at).toISOString() !== v.requested_at || v.status === "not_started")) throw fail();
   const settings = controlSettings(v.basket_limit, v.assets);
   if (JSON.stringify(settings.assets) !== JSON.stringify(v.assets)) throw fail();
+  if (v.basket_view !== undefined && v.basket_view !== null)
+    parseDemoBaskets(v.basket_view, tenant, account);
   return v as DemoControl;
 }

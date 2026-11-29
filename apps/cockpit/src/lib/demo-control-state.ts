@@ -6,6 +6,7 @@ import { canonicalUuid } from "./credential-action-contracts.ts";
 import { exactObject, parseEnrollmentJson } from "./passkey-enrollment-state.ts";
 import { DEMO_SIGNAL_SYMBOLS as SYMBOLS } from "./demo-signals-contract.ts";
 import { controlSettings, parseDemoControl, type DemoControl, type DemoControlInput } from "./demo-control-contract.ts";
+import { readDemoBaskets } from "./demo-basket-state.ts";
 
 export type DemoControlBinding = {
   tenant_id: string; account_id: string; user_id: string; subject: string;
@@ -130,7 +131,14 @@ export class DemoControlStore {
   }
   async summary(input: DemoControlBinding) {
     const b = binding(input), root = await this.#root();
-    try { return await this.#worker(this.#summary(await this.#read(root.fd, b), b), b); } finally { await root.close(); }
+    try {
+      const summary = await this.#worker(this.#summary(await this.#read(root.fd, b), b), b);
+      if (!this.#shared()) return summary;
+      const directory = this.#directory.slice(0, this.#directory.lastIndexOf("/"))+"/demo-h1-worker-status";
+      const basket_view = summary.status === "authorization_changed" ? null :
+        await readDemoBaskets(directory, this.#key, b, summary.revision);
+      return parseDemoControl({ ...summary, basket_view }, b.tenant_id, b.account_id);
+    } finally { await root.close(); }
   }
   async change(input: DemoControlBinding, request: DemoControlInput, now: number, guard: () => Promise<void>) {
     if (this.#busy) throw fail();
