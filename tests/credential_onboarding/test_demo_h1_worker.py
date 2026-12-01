@@ -250,6 +250,19 @@ class H1WorkerTests(unittest.TestCase):
         self.assertEqual(self.native_quantity, 0)
         self.assertEqual(self.f.journal.state.book.signal.economic.ledger.baskets[1].quantity, 0)
 
+    def test_latched_exit_still_refreshes_quote_after_failed_preparation(self):
+        self.test_no_historical_buy_then_real_stage_margin_times2_and_native_fill()
+        self.quote=D(65000);self.worker.run_once(self.ports)
+        self.quote=D(61000)
+        market=self.ports.market.read()
+        self.f.journal.append("prices",trade=market.trade,marks=market.marks,
+            event_id="synthetic-latched-exit",expected_revision=self.f.journal.state.revision,at=self.now())
+        self.assertTrue(self.f.journal.state.book.signal.signals[1].exit_reasons)
+        self.f.now+=30000
+        p=self.worker.run_once(self.ports)
+        self.assertEqual(p.detail,"exit_reconciliation")
+        self.assertEqual(len(self.posts),2)
+
     def test_closed_hours_after_financial_observation_do_not_backdate_cash_or_buy(self):
         self.warmed()
         before = self.f.journal.state.book.signal.economic

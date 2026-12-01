@@ -51,9 +51,17 @@ export function DemoPositionCards({ positions, view, stale = false }: {
           <div><span>Früheste Nachkauf-Preisgrenze</span><strong>{price(b.next_buy_price)}</strong>
             <small>{labels[b.next_buy_state]} Mindestens 5 % unter dem letzten tatsächlichen Kaufpreis.</small></div>
           <div><span>Trailing-Stop</span><strong>{b.stop_price === null ? "Noch nicht aktiv" : price(b.stop_price)}</strong>
-            {b.stop_price === null ? <small>Aktivierung ab +5 % Kursgewinn zum Durchschnittseinstand.</small> :
-              <small>Vom Worker überwacht · Market-Ausstieg bei Erreichen des Levels.</small>}</div>
-          {b.stop_price !== null && <div><span>Basketgewinn am Stop · Netto-Schätzung</span>
+            {b.stop_price === null ? <small>Aktivierung ab +5 % Kursgewinn zum Durchschnittseinstand
+              {b.activation_price && ` · ab ${price(b.activation_price)}`}.</small> :
+              <small>Strategie-Level · wird direkt bei Bitget als Positions-Stop-Loss nachgezogen.</small>}
+            <small>{p.mark_price !== null ? `Aktuell ${
+              new Intl.NumberFormat("de-DE", {maximumFractionDigits:2,signDisplay:"always"})
+                .format((Number(p.mark_price)/Number(b.average_entry)-1)*100)
+            } % Kursgewinn/-verlust zum Durchschnittseinstand (Markpreis, ohne Hebel).` : "Aktueller Kursabstand nicht bestätigt."}</small>
+            {b.broker_stop_state === "confirmed" ? <small>Bei Bitget bestätigt: {price(b.broker_stop_price ?? null)}</small> :
+              <small>{b.stop_price === null ? "Broker-Stop wird erst bei Aktivierung gesetzt." :
+                "Broker-Stop noch nicht bestätigt · Abgleich läuft."}</small>}</div>
+          {b.stop_price !== null && <div><span>Basketgewinn am {b.broker_stop_state==="confirmed" ? "Broker-Stop" : "Strategie-Stop"} · Netto-Schätzung</span>
             <strong>{money(b.secured_profit_usdt)}{b.secured_profit_percent !== null &&
               ` · ${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(Number(b.secured_profit_percent))} %`}</strong>
             <small>Prozent auf eingesetzte Stufenmargin. Bisherige Gebühren/Funding und geplante Ausstiegskosten berücksichtigt.

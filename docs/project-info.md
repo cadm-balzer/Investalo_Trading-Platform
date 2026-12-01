@@ -66,6 +66,20 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+01.12.2026: PR132/main`15f47ea` bestätigt, Positionskarten vom Nutzer
+abgenommen. [Brokerseitige Trailing-Sicherung](bitget-demo-native-stops.md)
+und Aktivierungspreis/aktueller ungehebelter Kursgewinn implementiert und
+auf Cockpit/H1-Worker ausgerollt. Native Positions-SL werden ohne Löschen
+nachgezogen; eigene dauerhafte GET-Wiederherstellung und tatsächlicher
+Finanzabgleich verhindern doppelte Verkäufe.
+126 Python-/final9 Native-/48 Nodefälle/Typprüfung/beide Builds grün.
+Zusätzlich echten veralteten AVAX-Ausstiegskurs behoben: regulärer
+Reduce-only-Vollabschluss92,7@6,602, tatsächliche Gebühr−0,36720324USDT,
+Journal924/Worker Running. XRP636 noch offen; Trailing ab0,9664USDT.
+Erster echter nativer SL noch signalabhängig ausstehend.
+Sechs übrige Dienste/Images/Originalhashes/Key1/1/technisches8 und
+Journalpräfix erhalten; acht Overlays und kompatible Workerimages bewahren.
+
 29.11.2026: Nutzer bestätigt funktionierende RSI-Anzeige und zwei echte
 automatische Demo-Baskets AVAX/XRP. [Positionskarten](
 bitget-demo-basket-positions.md) mit bestätigter Margin, eingefrorenem

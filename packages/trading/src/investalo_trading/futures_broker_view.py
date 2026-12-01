@@ -1,12 +1,12 @@
 """Read-only positions from confirmed native basket state; no order authority."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from .models import floor_step, precise
 
 D = Decimal
 
 
 @precise
-def basket_positions(state):
+def basket_positions(state, *, broker_stops=None):
     """Keep frozen budgets, actual stage margin and exact strategy stop."""
     signal = state.book.signal
     plan = signal.profile.plan
@@ -34,11 +34,15 @@ def basket_positions(state):
             next_state = "price_and_rsi"
         ceiling = None if next_state in ("protected", "manual_only") else floor_step(stages[-1].price*D(".95"), tick)
         stop = s.stop if s.protected else None
+        broker=(broker_stops or {}).get(b.symbol,{})
+        if broker.get("cycle")!=b.cycle or D(broker.get("quantity","0"))!=b.quantity:
+            broker={}
+        protected_price=D(broker["price"]) if broker.get("state")=="confirmed" and broker.get("price") else stop
         secured = percent = None
         if stop is not None and not pending:
             # Same adverse exit-price and fee assumptions as _protect. Include
             # actual cycle fees/funding and any prior partial-close realization.
-            exit_price = stop*(1-signal.profile.slippage)
+            exit_price = protected_price*(1-signal.profile.slippage)
             secured = (b.realized_price_pnl + b.quantity*(exit_price-b.average_entry)
                 - b.entry_fees - b.exit_fees + b.funding_net
                 - b.quantity*exit_price*plan.contracts[i].protective_exit_fee_rate)
@@ -51,5 +55,8 @@ def basket_positions(state):
             margin_budget=text(budget.margin_capital), cost_reserve=text(budget.cost_reserve),
             entries=len(stages), next_buy_price=text(ceiling), next_buy_state=next_state,
             stop_price=text(stop), secured_profit_usdt=text(secured),
-            secured_profit_percent=text(percent)))
+            secured_profit_percent=text(percent),
+            activation_price=text((b.average_entry*D("1.05")/tick).to_integral_value(rounding=ROUND_CEILING)*tick),
+            broker_stop_price=broker.get("price"),
+            broker_stop_state=broker.get("state","inactive")))
     return rows

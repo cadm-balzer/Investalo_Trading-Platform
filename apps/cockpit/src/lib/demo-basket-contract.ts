@@ -8,6 +8,7 @@ export type DemoBasket = {
   entries: number; next_buy_price: string | null;
   next_buy_state: "pending" | "protected" | "manual_only" | "waiting_rearm" | "waiting_rsi" | "price_and_rsi";
   stop_price: string | null; secured_profit_usdt: string | null; secured_profit_percent: string | null;
+  activation_price?: string; broker_stop_price?: string | null; broker_stop_state?: "inactive" | "pending" | "confirmed";
 };
 export type DemoBaskets = {
   schema: "investalo-demo-h1-baskets/1"; tenant_id: string; account_id: string;
@@ -28,9 +29,16 @@ export function parseDemoBaskets(value: unknown, tenant: string, account: string
     new Date(v.observed_at).toISOString() !== v.observed_at) throw fail();
   const seen = new Set<string>();
   for (const item of v.baskets) {
-    const b = exactObject(item, ["symbol", "quantity", "average_entry", "price_tick", "invested_margin",
+    const fields = ["symbol", "quantity", "average_entry", "price_tick", "invested_margin",
       "allocated_capital", "margin_budget", "cost_reserve", "entries", "next_buy_price", "next_buy_state",
-      "stop_price", "secured_profit_usdt", "secured_profit_percent"]);
+      "stop_price", "secured_profit_usdt", "secured_profit_percent"];
+    if (item && typeof item === "object" && "activation_price" in item)
+      fields.push("activation_price","broker_stop_price","broker_stop_state");
+    const b = exactObject(item, fields);
+    if ("activation_price" in b && (Number(amount(b.activation_price,false))<=0 ||
+      !["inactive","pending","confirmed"].includes(b.broker_stop_state as string) ||
+      b.broker_stop_price!==null && Number(amount(b.broker_stop_price,false))<=0 ||
+      b.broker_stop_state==="confirmed" && b.broker_stop_price===null)) throw fail();
     if (!DEMO_SIGNAL_SYMBOLS.includes(b.symbol as typeof DEMO_SIGNAL_SYMBOLS[number]) ||
       seen.has(b.symbol as string) || !Number.isSafeInteger(b.entries) ||
       (b.entries as number) < 1 || (b.entries as number) > 5 ||

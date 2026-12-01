@@ -21,6 +21,7 @@ from investalo_bitget.transport import _NoRedirect
 from .demo_startup_check import startup_pending_response
 from .demo_start_account import NativeStartAccountSource
 from .demo_basket_orders import milliseconds
+from investalo_trading.capital_digest import digest
 
 FAMILIES = ("live", "partially_filled", "normal_plan", "track_plan", "profit_loss")
 D = Decimal
@@ -38,6 +39,9 @@ class DemoH1NativeGuard:
         self.provider, self.policy, self.guard = provider, policy, guard
         self.transport, self.now = transport or HTTPSDemoReadTransport(3), milliseconds
         self.pacing, self.last = threading.Lock(), None
+        self.accept_stop = lambda row: False
+        self._admission = None
+        self._collecting = False
 
     def get(self, axis, cursor=None):
         with self.pacing:
@@ -54,6 +58,8 @@ class DemoH1NativeGuard:
         result = self.transport(packet)
         self.guard()
         _, at = parse.envelope(result)
+        if self._collecting:
+            self._oldest = min(self._oldest,milliseconds(at))
         if not 0 <= self.now()-milliseconds(at) <= 5000:
             raise DemoRejected("native_h1_source_stale")
         return result
@@ -66,7 +72,7 @@ class DemoH1NativeGuard:
                 response = self.get(axis, cursor)
                 pages.append(DemoPacket(DemoReadPlan(binding, axis, cursor), startup_pending_response(response)))
                 rows, complete = _pages(pages, axis, binding, binding.owner, self.now())
-                if rows:
+                if rows and (axis != "profit_loss" or not all(self.accept_stop(row) for row in rows)):
                     raise DemoRejected("native_pending_orders_present")
                 if complete:
                     return
@@ -85,6 +91,14 @@ class DemoH1NativeGuard:
         start = self.now()
         if receipt != journal.receipt or context != intent.binding.owner:
             raise DemoRejected("original_native_admission_scope_changed")
+        self.guard()
+        current=self.provider(intent.binding,context)
+        key=(intent.intent_digest,digest(receipt),digest(current.spec.record()))
+        if self._admission is not None and self._admission[0]==key and start<self._admission[1]:
+            return  # Original complete cohort only; never renew any source clock.
+        self._admission=None
+        self._oldest=start
+        self._collecting=True
         with ThreadPoolExecutor(max_workers=3) as pool:
             config, wallet, positions = tuple(pool.map(self.get, (intent.grid.symbol, "wallet", "positions")))
         raw, _ = parse.envelope(config)
@@ -106,6 +120,11 @@ class DemoH1NativeGuard:
         if self.now()-start > 5000:
             raise DemoRejected("native_order_admission_cohort_expired")
         self.guard()
+        self._collecting=False
+        self._admission=(key,min(start,self._oldest)+5000)
+        if self.now()>=self._admission[1]:
+            self._admission=None
+            raise DemoRejected("native_order_admission_cohort_expired")
 
     def prepare_profiles(self, symbols, root, ip_binding):
         # Every settings POST requires a new independent flat-account proof and

@@ -8,6 +8,19 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
+IP-015/IP-016/IP-017: [Native Demo-Trailing-Sicherung](
+../bitget-demo-native-stops.md) Implementierung/Deployment `DONE`,
+erste tatsächliche Broker-SL-Abnahme `IN_PROGRESS`,01.12.2026.
+Aktivierungspreis/aktueller Kursgewinn sowie GET-bestätigter Positions-SL
+mit Modify ohne Cancel/Absenken; dauerhafte Unknown-before-POST-Zustände,
+native vollständige Gebühren-/Cash-/Mengenabstimmung, keine Doppelverkäufe.
+126 Python-/final9 Native-/48 Nodefälle/Typprüfung/beide Builds grün.
+Cockpit+Worker renewed, sechs übrige Dienste/Images/Originalhashes/Key1/1/
+technisches8/Journalpräfix erhalten. Echter veralteter AVAX-Ausstieg
+behoben und vollständiger regulärer Verkauf92,7@6,602 im Journal924
+bestätigt. Worker Running; XRP636 noch nicht geschützt, Aktivierung0,9664.
+Native SL-Place/Modify/Ausführung nur bei tatsächlichem Signal abnehmen.
+
 IP-015/IP-016: [Native Basket-Positionsanzeige](
 ../bitget-demo-basket-positions.md) `DONE`,29.11.2026 ausgerollt:
 Margin/frozen Rangebudget/last-fill95%-Preisgrenze/RSI-Rearm/exakter
