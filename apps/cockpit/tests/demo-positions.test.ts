@@ -82,6 +82,16 @@ test("active stop shows estimated net cycle profit with explicit margin percenta
   assert.match(s, /105 USDT/); assert.match(s, /4,8 USDT/); assert.match(s, /9,6 %/);
   assert.match(s, /Netto-Schätzung/); assert.match(s, /Stufenmargin/);
 });
+test("activation price and current unlevered market gain are visible; only native confirmation claims broker protection", () => {
+  const v = view();
+  Object.assign(v.baskets[0], {activation_price:"105",broker_stop_price:null,broker_stop_state:"inactive"});
+  baskets.parseDemoBaskets(v,id(1),id(2));
+  const s=html(v);
+  assert.match(s,/ab 105 USDT/);assert.match(s,/\+10 % Kursgewinn/);assert.match(s,/ohne Hebel/);
+  assert.match(s,/erst bei Aktivierung/);assert.doesNotMatch(s,/Bei Bitget bestätigt/);
+  Object.assign(v.baskets[0],{stop_price:"106",broker_stop_price:"106",broker_stop_state:"confirmed"});
+  assert.match(html(v),/Bei Bitget bestätigt: 106 USDT/);
+});
 test("stale or mismatched native position never displays an old bucket budget or stop", () => {
   const v = view();
   for (const s of [html(v, true), html(v, false, { ...position, quantity: "2" }),

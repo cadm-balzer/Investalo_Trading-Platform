@@ -7,6 +7,27 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
+- PR132 merged15f47ea verified; user accepts cards and requests native
+  trailing protection plus activation/current unlevered gain. Own full
+  position pos_loss/fill_price/Market mirrors exact kernel, modify without
+  cancel/lowering, durable HMAC pending-before-POST/GET-only recovery.
+  Actual native plan/child/bills/wallet proof books additive native_stop_exit
+  in journal/7; never another host sell while native stop unresolved.
+  After such financial event only compatible new worker images may replay.
+  126 pinned Python/final9 Native/48 Node/typecheck/two builds green.
+  Cockpit+worker rollout done; six other IDs/images/key1/1/private hashes/
+  technical8/current journal prefix retained, eight overlays preserved.
+  Actual stale latched AVAX exit914 reproduced offline; fresh quote fix
+  and original5s admission reuse (no TTL renewal), CPU1. Actual ordinary
+  reduce-only exit924 confirms92.7AVAX@6.602, fee-.36720324, pricePnL26.1414,
+  released margin292.51004814. Final image/no-net copied full restore confirms
+  closed1/net25.00072650/only XRP636@.9203, unchanged copied hash.
+  Worker Running; XRP636 open, activation.9664.
+  No native plan yet (XRP unprotected; AVAX already due before installation);
+  first actual native SL placement/modify/execution acceptance remains
+  signal-dependent. No fabricated signal/order/session for acceptance.
+  Private receipts infra/local/demo-native-stops/rollout-*.
+  See docs/bitget-demo-native-stops.md.
 - PR131 mergedf0ef2c1 verified. User confirms working RSI and two actual
   automatic Long/isolated2x Demo entries AVAX92.7/XRP636 on20261129.
   Native journal restoration corroborates both confirmed first stages:

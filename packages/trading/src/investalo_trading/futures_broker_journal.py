@@ -39,6 +39,7 @@ from .futures_ledger import LedgerMark, timestamp
 from .futures_paper_plan import CapitalPaperPoolPlan
 from .futures_paper_profit_plan import CapitalPaperProfitPlan
 from .futures_broker_plan import CapitalBrokerPlan
+from .futures_broker_stop import BrokerStopFill, record_stop_fill
 from .futures_replay_journal import JournalCommitUnknown, _fields, _json, _open, _sha
 from .snapshot import _decode, primitive
 from .futures_broker_bootstrap import (
@@ -70,6 +71,7 @@ ARGUMENTS = {
     "observe_exit": {"observation": BrokerExitObservation},
     "funding": {"batch": BrokerFundingBatch},
     "settle_order_funding": {"settlement": BrokerOrderFundingSettlement},
+    "native_stop_exit": {"fill": BrokerStopFill},
 }
 
 
@@ -294,6 +296,14 @@ def _apply(state, command):
         if state.current_attempt is not None:
             raise ValueError("attempted order is GET-only; cannot discard exposure")
         book = cancel_broker_preparation(book, args["order_digest"], book.revision, at)
+    elif kind == "native_stop_exit":
+        fill = args["fill"]
+        if any(b.id_digest in funding_ids or milliseconds(b.settled_at) <= funding_checked for b in fill.bills):
+            raise ValueError("native stop funding must be unseen")
+        book = record_stop_fill(book, fill, book.revision, at)
+        for bill in fill.bills:
+            funding_ids = funding_ids.append(bill.id_digest)
+        funding_checked = max(funding_checked, fill.snapshot.observed_ms)
     elif kind in ("native_limit", "native_profit"):
         book = native_plan_update(book, at, limit=args.get("limit"), profit=kind == "native_profit")
     elif kind == "native_hour":

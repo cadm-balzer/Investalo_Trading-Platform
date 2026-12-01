@@ -48,6 +48,9 @@ class DemoH1Worker:
                 return DemoH1Progress("blocked" if pending else "waiting",
                     "order_reconciliation" if pending else "order_settled", self.journal.state.revision, not pending)
         at = self.clock()
+        stops=getattr(ports,"stops",None)
+        if stops is not None:
+            stops.sync(ports,observe_only=True)
         if control.basket_limit != self.journal.state.book.signal.profile.plan.configured_limit:
             self._append("native_limit", limit=control.basket_limit)
         end = at.replace(minute=0, second=0, microsecond=0)
@@ -74,7 +77,9 @@ class DemoH1Worker:
         changed_protection = projected.signal.signals != old.signal.signals
         fresh_entry = projected.signal.last_entry_at is not None and timedelta(0) <= (
             at-projected.signal.last_entry_at) <= timedelta(seconds=30)
-        if new_hour or changed_protection or fresh_entry:
+        exit_due=any(b.quantity and s.exit_reasons for s,b in zip(
+            projected.signal.signals,projected.signal.economic.ledger.baskets,strict=True))
+        if new_hour or changed_protection or fresh_entry or exit_due:
             self._append("prices", trade=market.trade, marks=market.marks, event_id="quote-"+market.source_digest)
         if new_hour:
             from investalo_trading.futures_paper_profit import assess_profit_epoch
@@ -84,9 +89,18 @@ class DemoH1Worker:
                 signal=s, warmed=True, observed_at=self.journal.state.book.as_of), now=self.clock())
             if not assessment.reasons:
                 self._append("native_profit")
+        if stops is not None:
+            stops.sync(ports,market=market)
+        if exit_due and self.clock()-self.journal.state.book.signal.trade_at>timedelta(seconds=1):
+            current=ports.market.read()
+            if not timedelta(0)<=self.clock()-current.observed_at<=timedelta(seconds=5):
+                raise ValueError("native_quote_stale")
+            self._append("prices",trade=current.trade,marks=current.marks,event_id="quote-"+current.source_digest)
         book = self.journal.state.book
         for signal, basket in zip(book.signal.signals, book.signal.economic.ledger.baskets, strict=True):
             if basket.quantity and signal.exit_reasons:
+                if stops is not None and stops.handles(basket.symbol):
+                    return DemoH1Progress("waiting","broker_stop_execution_pending",self.journal.state.revision,False)
                 if "liquidation_settlement_required" in signal.exit_reasons:
                     return DemoH1Progress("blocked", "native_position_reconciliation", self.journal.state.revision, False)
                 self._append("prepare_exit", symbol=basket.symbol, command_id="exit-"+uuid4().hex)

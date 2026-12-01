@@ -34,6 +34,7 @@ from .demo_h1_native import DemoH1NativeGuard
 from .demo_basket_orders import BasketOrderDispatcher, HTTPSBasketReadTransport, HTTPSBasketTransport
 from .demo_basket_margin import BasketNativeMarginSource
 from .demo_basket_funding import BasketNativeFundingSource
+from .demo_native_stops import NativeStops
 
 STATE = Path("/app/demo-h1-state")
 SETUP = "/run/demo-h1-worker"
@@ -161,13 +162,16 @@ class DemoH1Runtime:
         read = HTTPSBasketReadTransport()
         margin = BasketNativeMarginSource(transport=read, policy=self.policy)
         native = DemoH1NativeGuard(provider, self.policy, guard)
+        stops = getattr(self,"stops",None)
+        if stops is not None:
+            native.accept_stop = stops.accepts
         dispatcher = None if self.journal is None else BasketOrderDispatcher(
             self.journal, provider, read_transport=read, order_transport=HTTPSBasketTransport(),
             native_guard=guard, account_guard=lambda i, r, o: native.admit(self.journal, i, r, o),
             authorize_once=self.consumer, margin_source=margin, funding_source=BasketNativeFundingSource(margin),
             shared_lock=self.mutex, ip_binding=self.config["ip_binding"], enabled=True)
         return SimpleNamespace(owner=self.owner, provider=provider, native=native, guard=guard,
-                               market=self.market, dispatcher=dispatcher)
+                               market=self.market, dispatcher=dispatcher,stops=stops)
 
     def actor_guard(self, intent):
         self.ports(intent).guard()
@@ -177,6 +181,7 @@ class DemoH1Runtime:
             read_control=lambda: _read(self.control_path, limit=8192, owner=10002, mode=0o640),
             actor_guard=self.actor_guard, journal=self.journal)
         self.worker = DemoH1Worker(self.journal, self.consumer, self.warmup, clock)
+        self.stops = NativeStops(self.journal,self.key,STATE/"native-stops.json",atomic)
 
     def seal(self, value, purpose):
         payload = json.dumps(value, separators=(",", ":"), sort_keys=True)
@@ -207,7 +212,9 @@ class DemoH1Runtime:
                 purpose = "investalo-demo-h1-baskets/1"
                 view = {k: value[k] for k in ("tenant_id", "account_id", "connection_id", "storage_version",
                     "auth_epoch", "control_revision", "observed_at", "journal_revision")}
-                view.update(schema=purpose, baskets=basket_positions(self.journal.state))
+                stops=getattr(self,"stops",None)
+                view.update(schema=purpose, baskets=basket_positions(self.journal.state,
+                    broker_stops=stops.public() if stops is not None else {}))
                 atomic(STATUS.with_name("baskets.json"), self.seal(view, purpose), mode=0o640)
             except Exception:
                 # A disposable dashboard projection must never stop trading or
@@ -259,6 +266,13 @@ def main():
             diagnostic = dict(type=type(error).__name__,
                 code=code if code.isascii() and code.replace("_", "").isalnum() and len(code) <= 128
                      else "worker_check_unconfirmed", at=clock().isoformat())
+            # Private code locations only: no frame locals, native replies,
+            # credentials or exception text from external systems.
+            import traceback
+            diagnostic["locations"] = [
+                dict(file=Path(frame.filename).name, function=frame.name, line=frame.lineno)
+                for frame in traceback.extract_tb(error.__traceback__)[-4:]
+            ]
             atomic(STATE/"diagnostic.json", json.dumps(diagnostic).encode())
             runtime.save()  # If the writer is uncertain, restart and replay instead of using memory.
             runtime.status("blocked", "native_check_unconfirmed")
