@@ -50,7 +50,7 @@ class BasketNativeMarginSource(_PrivateImmutable):
             now_ms=self.now(), expected_positions=expected_positions, policy=self.policy)
 
     def resolve(self, lease, intent, observation, positions, *, baseline,
-                context, expected_positions, attempted_ms, guard, book=None):
+                context, expected_positions, attempted_ms, guard, book=None, order_response=None, entry_market=None):
         if baseline is None or observation.state not in ("filled", "canceled"):
             return None
         try:
@@ -69,6 +69,17 @@ class BasketNativeMarginSource(_PrivateImmutable):
                     start_ms=baseline.start_ms, end_ms=end_ms, cursor=cursor)
                 if cursor is None:
                     break
+            if order_response is not None and book is not None:
+                from investalo_bitget.futures_demo_entry_recovery import entry_recovery
+                from investalo_trading.futures_broker_entry_recovery import recover_broker_entry
+                from datetime import timedelta
+                recovery = entry_recovery(baseline,wallet,positions,tuple(pages),order_response,
+                    intent,observation,book,context=context,now_ms=self.now(),
+                    expected_positions=expected_positions,attempted_ms=attempted_ms,policy=self.policy,market=entry_market)
+                if recovery is not None:
+                    recover_broker_entry(book,recovery,book.revision,
+                        parse.EPOCH+timedelta(milliseconds=self.now()))
+                    return recovery
             reducer = reconcile_exit if type(intent) is BasketExitIntent else reconcile_margin
             result = reducer(baseline, wallet, positions, tuple(pages), intent, observation,
                 context=context, now_ms=self.now(), expected_positions=expected_positions,

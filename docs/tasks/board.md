@@ -8,6 +8,23 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
+IP-015/IP-016: [Präziser nativer Nachkauf-Abgleich](
+../bitget-demo-entry-recovery.md) Implementierung/Deployment `DONE`,03.12.2026.
+LINK tatsächlich65+87=152, Orderpreis gerundet, genauer nativer Quote-
+Gesamtwert beweist Positionsdurchschnitt. Eigene atomare GET-only-Recovery
+mit ursprünglichem Attempt, vollständigen Bills/Wallet/Margin und
+nachfolgendem Funding; keine gelockerten Preisvergleiche oder zweiten POSTs.
+94 finale gepinnte Fälle/Build grün; tatsächliche Originalkopie inklusive
+neuem Ereignis vollständig replayt: zwei LINK-Stufen,664,1345USDT
+Eigenkapital, nächste Preisgrenze8,167, keine künstlichen Schutzgründe.
+Worker-only ausgerollt: genau eine echte Recovery8268, kein neuer
+Orderversuch, Running/execution true8281, sieben andere Dienste/Images/
+Control/Key1/1/technisches8/Originalpräfix erhalten. Frische vollständige
+LINK-Karte für ursprünglichen Cockpit-UID bestätigt; Browserabnahme
+nach Neuladen beim Nutzer.
+Gesonderter Backlog: tatsächliche Demo-Market-Ausführung8,597862… gegenüber
+Planung8,347 untersuchen; echte Kosten/Overrun verbuchen, Orderart beibehalten.
+
 IP-015/IP-016/IP-017: [Native Demo-Trailing-Sicherung](
 ../bitget-demo-native-stops.md) Implementierung/Deployment `DONE`,
 erste tatsächliche Broker-SL-Abnahme `IN_PROGRESS`,01.12.2026.

@@ -66,6 +66,21 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+03.12.2026: PR133/main`0b3b306` verifiziert. Fehlende LINK-Basketdaten
+stammen vom noch unbestätigten zweiten nativen Kauf87LINK (gesamt152):
+gerundeter Orderpreis und genauerer Positionsdurchschnitt verhindern
+bisher den Abgleich. [Native Recovery](bitget-demo-entry-recovery.md)
+verwendet tatsächlichen Quote-Gesamtwert und vollständige
+Margin-/Funding-/Cashbelege ohne neuen Orderversand.
+94 finale Pythonfälle/Build sowie echter kopierter Vollrestore grün:
+LINK zwei Käufe,664,1345USDT Eigenkapital, nächste Preisgrenze8,167.
+Funding bleibt tatsächlich belastet; aktuelle native Marktbelege
+verhindern künstliche Schutzgründe durch den verspäteten Abgleich.
+Worker-only ausgerollt, echte einmalige Recovery8268 ohne neue Order;
+Running/execution true8281 und frische vollständige LINK-Daten bestätigt.
+Sieben übrige Dienste/Images/Control/Key1/1/technisches8/Originalpräfix
+erhalten. Ursprüngliche Browserabnahme nach Neuladen bleibt ausstehend.
+
 01.12.2026: PR132/main`15f47ea` bestätigt, Positionskarten vom Nutzer
 abgenommen. [Brokerseitige Trailing-Sicherung](bitget-demo-native-stops.md)
 und Aktivierungspreis/aktueller ungehebelter Kursgewinn implementiert und

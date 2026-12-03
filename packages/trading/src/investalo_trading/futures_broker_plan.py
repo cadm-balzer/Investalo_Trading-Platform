@@ -29,6 +29,10 @@ class CapitalBrokerPlan(CapitalPaperProfitPlan):
     def native_observed_day_basis(self):
         return True
 
+    @property
+    def native_entry_margin_uses_own_capital(self):
+        return True
+
     def __post_init__(self):
         _sha(self.approved_policy_digest)
         super().__post_init__()

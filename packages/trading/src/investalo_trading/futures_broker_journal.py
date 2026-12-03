@@ -40,6 +40,7 @@ from .futures_paper_plan import CapitalPaperPoolPlan
 from .futures_paper_profit_plan import CapitalPaperProfitPlan
 from .futures_broker_plan import CapitalBrokerPlan
 from .futures_broker_stop import BrokerStopFill, record_stop_fill
+from .futures_broker_entry_recovery import BrokerEntryRecovery, recover_broker_entry
 from .futures_replay_journal import JournalCommitUnknown, _fields, _json, _open, _sha
 from .snapshot import _decode, primitive
 from .futures_broker_bootstrap import (
@@ -72,6 +73,7 @@ ARGUMENTS = {
     "funding": {"batch": BrokerFundingBatch},
     "settle_order_funding": {"settlement": BrokerOrderFundingSettlement},
     "native_stop_exit": {"fill": BrokerStopFill},
+    "recover_entry": {"recovery": BrokerEntryRecovery},
 }
 
 
@@ -296,6 +298,16 @@ def _apply(state, command):
         if state.current_attempt is not None:
             raise ValueError("attempted order is GET-only; cannot discard exposure")
         book = cancel_broker_preparation(book, args["order_digest"], book.revision, at)
+    elif kind == "recover_entry":
+        recovery = args["recovery"]
+        if (state.current_attempt is None or recovery.baseline != state.current_attempt.margin_baseline
+                or any(b.id_digest in funding_ids or milliseconds(b.settled_at)<=funding_checked
+                       for b in recovery.bills)):
+            raise ValueError("original attempted baseline and unseen recovery funding required")
+        book = recover_broker_entry(book,recovery,book.revision,at)
+        for bill in recovery.bills:
+            funding_ids = funding_ids.append(bill.id_digest)
+        funding_checked = max(funding_checked,recovery.snapshot.observed_ms)
     elif kind == "native_stop_exit":
         fill = args["fill"]
         if any(b.id_digest in funding_ids or milliseconds(b.settled_at) <= funding_checked for b in fill.bills):

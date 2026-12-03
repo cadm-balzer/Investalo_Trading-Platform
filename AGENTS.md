@@ -7,6 +7,33 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
+- PR133 merged0b3b306 verified. User reports missing LINK card fields;
+  actual second native buy87 adds to65 ->152, not three first stages.
+  Actual order priceAvg8.598 rounded, quoteVolume748.014 gives exact VWAP
+  and position8.738611842106. Strict old average matcher blocks journal
+  at65; worker blocked/order_reconciliation, no repeated POST.
+  Own additive recover_entry binds original attempt/baseline/native ID/
+  update/quantity/fee, refines unresolved price only from exact quote,
+  proves full native cash/fees/margin/funding atomically. Only post-fill
+  fully isolated negative target funding supported; other cases unknown.
+  True fresh market source before delayed recovery; actual source clocks
+  preserve entry then funding phase. Native initial-margin check uses
+  actual own committed principal; proven past funding stays deducted in
+  isolated equity/maintenance, no restoration/old halt clearing.
+  Unchanged unknown polls no longer exhaust bounded journal.
+  94 final pinned Python incl9 recovery/ledger tests and worker build green.
+  Actual no-net copied prefix/recovery/full restore confirms LINK152/two/
+  margin664.1345/next8.167/funding IDs27/no artificial halt/exits, SOL/XRP
+  unchanged. Worker-only rollout complete; seven other IDs/images/private
+  hashes/control/key1/1/technical8 retained. Actual recover_entry8268 once,
+  no new attempt; native H1 catchup -> Running/execution true8281.
+  Fresh original Cockpit-UID projection/TLS200/anonymous reads401 verified.
+  LINK152/stages2/664.1345/frozen3333.30349287/next8.167; SOL8.7/XRP636
+  stages1 unchanged, all waiting_rsi. Original browser acceptance pending.
+  Private receipts infra/local/demo-link-reconciliation/rollout-*.
+  Preserve all eight overlays,
+  native journal/consumers/technical8 and only compatible forward images
+  after new financial event. See docs/bitget-demo-entry-recovery.md.
 - PR132 merged15f47ea verified; user accepts cards and requests native
   trailing protection plus activation/current unlevered gain. Own full
   position pos_loss/fill_price/Market mirrors exact kernel, modify without
