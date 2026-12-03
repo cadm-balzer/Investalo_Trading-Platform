@@ -4,7 +4,7 @@ Trusted installer must provide independent native account/admission guards,
 durable own Basket authorization consumption and reconciled margin evidence.
 No strategy issuer, launcher, Dashboard route or automatic activation here.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import timedelta
 from decimal import Decimal
 import hmac
@@ -30,6 +30,7 @@ from investalo_bitget.transport import MAX_RESPONSE_BYTES, ReadResponse, _NoRedi
 from investalo_trading.capital_digest import digest
 from investalo_trading.futures_broker_entries import BrokerEntryObservation, BrokerExitOrder, BrokerExitObservation
 from investalo_trading.futures_broker_settlement import BrokerOrderFundingSettlement
+from investalo_trading.futures_broker_entry_recovery import BrokerEntryRecovery, BrokerEntryMarket
 from investalo_trading.futures_broker_journal import (
     BrokerEntryJournal, BrokerSubmissionUnknown, VERSION as JOURNAL_VERSION,
 )
@@ -248,11 +249,12 @@ def _check_exit_baseline(baseline, ledger):
 class BasketOrderDispatcher(_PrivateImmutable):
     __slots__ = ("journal", "provider", "read_transport", "order_transport", "native_guard",
                  "account_guard", "authorize_once", "margin_resolver", "margin_source",
-                 "funding_source", "enabled", "lock", "ip_binding", "now", "pid")
+                 "funding_source", "enabled", "lock", "ip_binding", "now", "pid", "market_source")
 
     def __init__(self, journal, provider, *, read_transport, order_transport, native_guard,
                  account_guard, shared_lock, ip_binding, authorize_once=None, margin_resolver=None,
                  margin_source=None, funding_source=None, enabled=False,
+                 market_source=None,
                  milliseconds=lambda: time.time_ns() // 1_000_000):
         from .demo_basket_margin import BasketNativeMarginSource
         from .demo_basket_funding import BasketNativeFundingSource
@@ -264,6 +266,7 @@ class BasketOrderDispatcher(_PrivateImmutable):
                 or margin_resolver is not None and not callable(margin_resolver)
                 or margin_source is not None and type(margin_source) is not BasketNativeMarginSource
                 or funding_source is not None and type(funding_source) is not BasketNativeFundingSource
+                or market_source is not None and not callable(market_source)
                 or margin_source is not None and margin_resolver is not None):
             raise DemoRejected("invalid_basket_dispatch_installation")
         for name, value in dict(journal=journal, provider=provider, read_transport=read_transport,
@@ -271,6 +274,7 @@ class BasketOrderDispatcher(_PrivateImmutable):
                 lock=shared_lock, ip_binding=ip_binding, authorize_once=authorize_once,
                 margin_resolver=margin_resolver, margin_source=margin_source,
                 funding_source=funding_source,
+                market_source=market_source,
                 enabled=enabled, now=milliseconds, pid=os.getpid()).items():
             object.__setattr__(self, name, value)
 
@@ -383,6 +387,13 @@ class BasketOrderDispatcher(_PrivateImmutable):
                 raise DemoRejected("basket_original_attempt_required")
             if state.current_attempt.request_digest != BasketRequestPlan(intent, "place").request_digest:
                 raise DemoRejected("basket_original_request_changed")
+            entry_market = None
+            if (type(intent) is BasketMarketIntent and self.market_source is not None
+                    and self.now()-milliseconds(state.book.signal.trade_at)>30000):
+                self.native_guard()
+                market = self.market_source()
+                self.native_guard()
+                entry_market = BrokerEntryMarket(market.trade,market.marks,market.observed_at,market.source_digest)
             started = self.now()
             lease = self._lease(intent, context)
             self._identity(lease, intent, context)
@@ -404,15 +415,23 @@ class BasketOrderDispatcher(_PrivateImmutable):
                 pass
             margin = None
             evidence = None
-            if matched and (self.margin_resolver is not None or self.margin_source is not None):
+            if (matched or type(intent) is BasketMarketIntent and self.margin_source is not None) and (
+                    self.margin_resolver is not None or self.margin_source is not None):
                 if self.margin_source is not None:
                     evidence = self.margin_source.resolve(lease, intent, observation, positions,
                         baseline=state.current_attempt.margin_baseline, context=context,
                         expected_positions=expected, attempted_ms=milliseconds(state.current_attempt.attempted_at),
-                        guard=lambda: self._lease(intent, context, lease),book=state.book)
+                        guard=lambda: self._lease(intent, context, lease),book=state.book,order_response=response,
+                        entry_market=entry_market)
                 else:
                     evidence = self.margin_resolver(intent, observation, positions, context)
                 if evidence is not None:
+                    if type(evidence) is BrokerEntryRecovery:
+                        self._lease(intent,context,lease)
+                        if not 0<=self.now()-started<=5000:
+                            raise DemoRejected("basket_observation_cohort_expired")
+                        return self.journal.append("recover_entry",expected_revision=expected_revision,
+                            at=parse.EPOCH+timedelta(milliseconds=self.now()),recovery=evidence)
                     if type(evidence) is BrokerOrderFundingSettlement:
                         self._lease(intent,context,lease)
                         if not 0<=self.now()-started<=5000:
@@ -438,8 +457,13 @@ class BasketOrderDispatcher(_PrivateImmutable):
                 evidence.covered_through_ms if evidence is not None else None)
             proof = (BrokerExitObservation(*common, evidence.realized_pnl if evidence is not None else None, *tail)
                      if type(intent) is BasketExitIntent else BrokerEntryObservation(*common, *tail))
-            if proof == state.book.observation:
-                return state  # Identical poll does not rewrite evidence or renew a source clock.
+            previous = state.book.observation
+            if proof == previous or (previous is not None and type(previous) is type(proof)
+                    and not previous.reconcilable and all(getattr(proof,f.name)==getattr(previous,f.name)
+                        for f in fields(proof) if f.name not in ("observed_at","evidence_digest"))):
+                # Repeated unchanged unresolved native facts do not consume the
+                # bounded financial journal or renew the original source clock.
+                return state
             return self.journal.append("observe_exit" if type(intent) is BasketExitIntent else "observe",
                 expected_revision=expected_revision,
                 at=parse.EPOCH + timedelta(milliseconds=self.now()), observation=proof)

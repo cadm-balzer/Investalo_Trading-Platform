@@ -169,6 +169,7 @@ class DemoH1Runtime:
             self.journal, provider, read_transport=read, order_transport=HTTPSBasketTransport(),
             native_guard=guard, account_guard=lambda i, r, o: native.admit(self.journal, i, r, o),
             authorize_once=self.consumer, margin_source=margin, funding_source=BasketNativeFundingSource(margin),
+            market_source=self.market.read,
             shared_lock=self.mutex, ip_binding=self.config["ip_binding"], enabled=True)
         return SimpleNamespace(owner=self.owner, provider=provider, native=native, guard=guard,
                                market=self.market, dispatcher=dispatcher,stops=stops)

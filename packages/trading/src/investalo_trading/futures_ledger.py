@@ -521,7 +521,14 @@ def apply_futures_event(state: FuturesLedgerState, command: LedgerCommand) -> Le
                     entered_quantity=b.entered_quantity + payload.quantity,
                     opened_at=b.opened_at if b.quantity else command.occurred_at,
                 )
-                if b.isolated_balance < b.quantity * b.average_entry / b.broker_leverage:
+                # Actual native funding can already have reduced isolated
+                # balance before a later buy. It is not missing entry principal.
+                # Keep the debit in actual equity/liquidation checks; never
+                # restore it or manufacture a margin transfer.
+                native_capital = getattr(state.plan,"native_entry_margin_uses_own_capital",False)
+                margin_basis = b.margin_committed if native_capital else b.isolated_balance
+                tolerance = 4*state.plan.quantum if native_capital else ZERO
+                if margin_basis+tolerance < b.quantity * b.average_entry / b.broker_leverage:
                     extra_reasons.append("entry_fill_initial_margin_breach")
             else:
                 if payload.quantity > b.quantity:
