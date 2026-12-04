@@ -41,6 +41,24 @@ Keine Änderung an Strategie, RSI, Budgets, Hebel, Journalformat oder
 Freigaben. Abgelaufene H1-Signale werden nicht nachträglich ausgeführt;
 unbestätigte Orders bleiben ausschließlich per GET abzugleichen.
 
+## Zweiter Blocker beim XRP-Nachkauf
+
+Nach der ersten Korrektur eröffnet der reguläre H1-Lauf tatsächlich BNB.
+XRP bleibt jedoch bei einer Stufe. Die reine Auswertung der echten
+Originalkopie zum gespeicherten22:00:28UTC-Stand belegt ausschließlich
+`initial_margin_requirement` als Ablehnungsgrund:
+292,6554USDT tatsächlich eingesetzte Kaufmargin,291,72438504USDT
+verbleibende isolierte Balance und−0,93101496USDT bereits bezahltes
+Funding. Die zweite geplante Stufe beträgt366,41379344USDT.
+
+Die native Fillprüfung verwendet bereits das tatsächlich gebundene
+Eigenkapital. Die Zulassung verwendet nun dieselbe native Basis und
+dieselbe Rundungstoleranz von vier Kontoquanten. Reale Fundingkosten
+werden weder aufgefüllt noch aus Kosten, Equity oder Maintenance-/
+Liquidationsprüfung entfernt. Fehlendes echtes Kaufkapital bleibt
+abgelehnt; ebenso ein tatsächlicher Liquidationsbedarf. Alte Research-
+und Paperprofile behalten ihre bisherige isolierte Kapitalprüfung.
+
 ## Prüfung
 
 79 gepinnte Pythonfälle und finaler Workerbuild grün.
@@ -59,6 +77,22 @@ mit den tatsächlichen nativen Durchschnittspreisen. Keine Freigabe
 verbraucht, kein POST und kein zweiter Writer des Originaljournals.
 Beleg: `infra/local/demo-owned-average/probe-20261204T215156Z/`.
 
+Zusätzlich67 betroffene Kapital-/Brokerentryfälle in66+final1-Läufen
+grün. Der neue Regressionstest bestätigt zugelassenen nativen Nachkauf
+bei belegtem Fundingabzug, unveränderte reale Equity-/Cashbelastung,
+weiterhin gesperrtes fehlendes Kaufkapital und Liquidationsbedarf.
+Ohne die native Eigenschaft bleibt der bisherige Zulassungsvertrag
+erhalten. Finaler Workerbuild ebenfalls grün.
+
+Das finale Image stellt die tatsächliche Originalkopie inklusive
+BNB-Abschluss vollständig offline wieder her. Die reine ursprüngliche
+XRP-Stufe2-Zulassung wechselt damit von abgelehnt zu erlaubt; der echte
+Fundingabzug bleibt exakt unverändert. Keine gespeicherte Vorbereitung,
+kein nativer Zugriff und keine Ausführung eines historischen Signals.
+Vorher-/Nachherbelege unter
+`infra/local/demo-owned-average/admission-20261204T220302Z/` und
+`infra/local/demo-owned-average/admission-20261204T220454Z/`.
+
 Der gezielte Workerrollout ist abgeschlossen. Frischer signierter Status
 vom04.12.2026,21:55UTC bestätigt `running`/`execution_enabled=true`.
 LINK152/Stufe2 und XRP636/Stufe1 bleiben vollständig erhalten.
@@ -68,6 +102,20 @@ Tatsächlicher Cockpit-UID kann die aktuelle HMAC-Projektion lesen;
 öffentliches TLS200 und anonyme Konto-/Controlabrufe401 bestätigt.
 Private Rolloutbelege unter `infra/local/demo-owned-average/rollout-*`.
 
-Eine neue tatsächliche Ausführung ist noch nicht bestätigt; sie benötigt
-ein nächstes frisches H1-Signal. Alle acht Overlays und kompatible Decoder
+Der nächste natürliche H1-Schluss um22:00UTC bestätigt die tatsächliche
+Ausführung: BNB1,23 zum Durchschnitt473,12USDT,
+290,9688USDT eigene Margin, genau ein Attempt8412 und
+bestätigte Settlement `recover_entry`8413. Frischer Status8415 wieder
+`running`/Ausführung aktiv. Beleg:
+`infra/local/demo-owned-average/observe-20261204T220042Z.json`.
+
+Der zusätzliche Fundingfix ist ebenfalls ausschließlich auf dem Worker
+ausgerollt; frischer Stand22:05UTC bestätigt BNB/LINK/XRP unverändert.
+Sieben andere Dienste/Images, private Hashes, Key1/1, Control,
+technisches8 und der inzwischen um BNB erweiterte Originalpräfix
+erhalten. Ein tatsächlicher XRP-Nachkauf bleibt bis zu einem nächsten
+frischen H1-Signal ausstehend. Alle acht Overlays und kompatible Decoder
 für `recover_entry` und `native_stop_exit` müssen erhalten bleiben.
+Nach einer mit dem Fundingfix zugelassenen Vorbereitung muss auch diese
+Zulassungslogik beim Replay erhalten bleiben; kein älteres Workerimage
+für den erweiterten Originaljournalstand verwenden.

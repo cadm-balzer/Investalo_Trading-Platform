@@ -74,7 +74,14 @@ Werte und die nativen Preis-/Mengengrenzen.79 gepinnte Tests/Build grün,
 echte Originalkopie und lesender nativer Marginabgleich bestätigt.
 Worker-only ausgerollt, Running/execution true21:55UTC, sieben andere
 Dienste/Images/Originalhashes/Key1/1/Control/technisches8/Journalpräfix
-erhalten. Neue Ausführung nur bei nächstem frischem H1-Signal.
+erhalten. Tatsächlicher regulärer22:00UTC-Schluss eröffnet BNB:
+1,23@473,12,290,9688USDT Eigenkapital, Journal8413 bestätigt.
+Zusätzliche XRP-Nachkaufsperre durch bereits bezahltes Funding behoben:
+Zulassung verwendet dieselbe native Eigenkapitalbasis wie der Fillpfad;
+reale Kosten/Equity/Liquidation bleiben belastet.67 Kapital-/Entryfälle
+in66+final1-Läufen sowie echter Offline-Vollrestore grün.
+Finaler Worker-only-Rollout22:05UTC erhält alle drei Baskets und
+Originalzustände. Tatsächlicher XRP-Nachkauf weiterhin signalabhängig.
 
 03.12.2026: PR133/main`0b3b306` verifiziert. Fehlende LINK-Basketdaten
 stammen vom noch unbestätigten zweiten nativen Kauf87LINK (gesamt152):
