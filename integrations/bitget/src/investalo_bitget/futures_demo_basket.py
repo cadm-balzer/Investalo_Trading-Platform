@@ -14,6 +14,28 @@ from .futures_demo_reconcile import OrderObservation, native_id, position_quanti
 VERSION = "bitget-classic-demo-basket-market/1"
 
 
+def owned_average(value, *, zero=False):
+    """Internal weighted ledger averages are not native HTTP parameters.
+
+    The 36-digit economic calculation can extend the native exponent by
+    another 36 places. Keep the value exact; external numbers still use the
+    original strict `number`/`text` validators.
+    """
+    if (not isinstance(value, Decimal) or not value.is_finite()
+            or value > Decimal("1e30") or value < 0 or not zero and value == 0
+            or len(value.as_tuple().digits)>48 or abs(value.as_tuple().exponent)>66):
+        raise DemoRejected("invalid_owned_average")
+    return value
+
+
+def owned_average_text(value):
+    owned_average(value,zero=True)
+    if value==0:
+        return "0"
+    raw=format(value,"f")
+    return raw.rstrip("0").rstrip(".") if "." in raw else raw
+
+
 @dataclass(frozen=True)
 class BasketMarketGrid:
     symbol: str
@@ -85,7 +107,7 @@ class BasketMarketIntent:
         clock(self.prepared_ms)
         self.grid.check(self.quantity, self.planning_price)
         number(self.planned_margin)
-        number(self.before_quantity, zero=True); number(self.before_average, zero=True)
+        number(self.before_quantity, zero=True); owned_average(self.before_average, zero=True)
         if bool(self.before_quantity) != bool(self.before_average):
             raise DemoRejected("invalid_basket_original_position")
         with localcontext() as precision:
@@ -100,7 +122,7 @@ class BasketMarketIntent:
         terms = dict(key, order=self.order_digest, grid=self.grid.record(), stage=self.stage, cycle=self.cycle,
                      quantity=text(self.quantity), planning_price=text(self.planning_price),
                      planned_margin=text(self.planned_margin), before_quantity=text(self.before_quantity),
-                     before_average=text(self.before_average), prepared_ms=self.prepared_ms)
+                     before_average=owned_average_text(self.before_average), prepared_ms=self.prepared_ms)
         object.__setattr__(self, "intent_digest", digest(terms))
 
     def __repr__(self):
@@ -134,7 +156,7 @@ class BasketExitIntent:
             raise DemoRejected("invalid_basket_exit_intent")
         clock(self.prepared_ms)
         self.grid.check(self.quantity, self.planning_price)
-        number(self.before_quantity); number(self.before_average)
+        number(self.before_quantity); owned_average(self.before_average)
         if self.quantity != self.before_quantity:
             raise DemoRejected("exit_must_use_exact_owned_long_quantity")
         key = dict(version="bitget-classic-demo-basket-exit/1", binding=self.binding.record(),
@@ -142,7 +164,7 @@ class BasketExitIntent:
         object.__setattr__(self, "client_oid", "ivx" + digest(key)[:29])
         terms = dict(key, order=self.order_digest, grid=self.grid.record(), cycle=self.cycle,
             quantity=text(self.quantity), planning_price=text(self.planning_price),
-            before_quantity=text(self.before_quantity), before_average=text(self.before_average),
+            before_quantity=text(self.before_quantity), before_average=owned_average_text(self.before_average),
             prepared_ms=self.prepared_ms)
         object.__setattr__(self, "intent_digest", digest(terms))
 

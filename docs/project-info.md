@@ -66,6 +66,16 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+04.12.2026: PR134/main`61ffdab` bestätigt; LINK-Karte vom Nutzer abgenommen.
+Neue Einstiege/Nachkäufe scheitern tatsächlich vor POST an der
+HTTP-Zahlenprüfung des präzisen internen LINK-Durchschnitts.
+[Gezielte Korrektur](bitget-demo-owned-average.md) erhält alle genauen
+Werte und die nativen Preis-/Mengengrenzen.79 gepinnte Tests/Build grün,
+echte Originalkopie und lesender nativer Marginabgleich bestätigt.
+Worker-only ausgerollt, Running/execution true21:55UTC, sieben andere
+Dienste/Images/Originalhashes/Key1/1/Control/technisches8/Journalpräfix
+erhalten. Neue Ausführung nur bei nächstem frischem H1-Signal.
+
 03.12.2026: PR133/main`0b3b306` verifiziert. Fehlende LINK-Basketdaten
 stammen vom noch unbestätigten zweiten nativen Kauf87LINK (gesamt152):
 gerundeter Orderpreis und genauerer Positionsdurchschnitt verhindern

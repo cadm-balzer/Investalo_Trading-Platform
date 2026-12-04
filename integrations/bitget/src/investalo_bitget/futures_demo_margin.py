@@ -10,7 +10,7 @@ import hashlib
 
 from . import parse
 from .futures_demo import DemoRejected, SYMBOLS, clock, number
-from .futures_demo_basket import _frame, basket_position_match, BasketMarketIntent, BasketExitIntent
+from .futures_demo_basket import _frame, basket_position_match, BasketMarketIntent, BasketExitIntent, owned_average
 from .futures_demo_reconcile import OrderObservation, native_id, position_quantities
 from investalo_trading.futures_broker_margin import BrokerMarginBaseline, BrokerMarginPosition
 from investalo_trading.capital_digest import digest
@@ -90,7 +90,7 @@ def capture_margin_baseline(wallet_response, positions_response, intent, *,
     for symbol, quantity, average, tick in expected_positions:
         if symbol not in SYMBOLS:
             raise DemoRejected("foreign_margin_baseline_symbol")
-        number(quantity, zero=True); number(average, zero=True); number(tick)
+        number(quantity, zero=True); owned_average(average, zero=True); number(tick)
         expected[symbol] = quantity, average, tick
     if expected.get(intent.grid.symbol, ())[:2] != (intent.before_quantity, intent.before_average):
         raise DemoRejected("original_margin_position_mismatch")
