@@ -415,7 +415,13 @@ def prepare_capital_entry(state, symbol, maximum_price, at):
         reasons.append("basket_leverage_changed")
     basis = b.quantity * b.average_entry + quantity * maximum_price
     initial = max(basis, (b.quantity + quantity) * b.mark) / request.requested_leverage
-    if b.isolated_balance + capital < initial:
+    # Native funding already deducted from isolated balance is an actual cost,
+    # not missing purchase principal. Match the native EntryFill check without
+    # restoring the debit in equity, reserves, or maintenance/liquidation.
+    native_capital = getattr(plan, "native_entry_margin_uses_own_capital", False)
+    margin_basis = b.margin_committed if native_capital else b.isolated_balance
+    tolerance = 4 * plan.quantum if native_capital else ZERO
+    if margin_basis + capital + tolerance < initial:
         reasons.append("initial_margin_requirement")
     reserves = plan.remainder
     stopped = {r.symbol: r for r in state.stopped}

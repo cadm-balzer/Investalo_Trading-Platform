@@ -13,6 +13,7 @@ from investalo_credential_store.demo_basket_orders import SignedBasketRequest, m
 from investalo_credential_store.demo_basket_margin import BasketNativeMarginSource
 from investalo_trading.futures_broker_journal import BrokerEntryJournal, _profile
 from investalo_trading.futures_broker_view import basket_positions
+from investalo_trading.futures_capital_research import prepare_capital_entry
 from investalo_trading.futures_ledger import (
     apply_futures_event, LedgerCommand, BrokerFundingPayment, MarkBatch, EntryFill,
 )
@@ -183,6 +184,48 @@ class EntryRecoveryTests(unittest.TestCase):
         unsafe=apply(valued,EntryFill(b.symbol,D(".001"),D(61000),D("30.49"),D(".0366"),D(2)),
             "missing-real-principal",at)
         self.assertIn("entry_fill_initial_margin_breach",unsafe.halt_reasons)
+
+    def test_native_add_on_admission_keeps_paid_funding_out_of_principal(self):
+        state=self.c.f.journal.state.book.signal.economic
+        b=state.ledger.baskets[1]
+        at=state.as_of+timedelta(milliseconds=1)
+        funded=apply_futures_event(state.ledger,LedgerCommand(
+            state.ledger.plan.tenant_id,state.ledger.plan.account_id,state.ledger.plan.plan_digest,
+            state.ledger.revision,"paid-funding",at,
+            BrokerFundingPayment(b.symbol,b.cycle,b.quantity,D(-3),D(-3),
+                D(3),at,"f"*64))).state
+        at+=timedelta(milliseconds=1)
+        funded=apply_futures_event(funded,LedgerCommand(
+            funded.plan.tenant_id,funded.plan.account_id,funded.plan.plan_digest,
+            funded.revision,"after-funding-mark",at,MarkBatch(tuple(
+                fixture.LedgerMark(s,D(57950)) for s in funded.plan.symbols)))).state
+        charged=replace(state,ledger=funded,as_of=at)
+        admitted=prepare_capital_entry(charged,b.symbol,D(57950),at)
+        self.assertTrue(admitted.allowed,admitted.reasons)
+        self.assertEqual(charged.ledger.baskets[1].isolated_balance,b.isolated_balance-D(3))
+        self.assertEqual(charged.ledger.baskets[1].funding_net,D(-3))
+        self.assertEqual(charged.ledger.unposted_cash,state.ledger.unposted_cash)
+        self.assertEqual(charged.ledger.equity,state.ledger.equity-D(3))
+        # The original non-native policy still requires isolated principal.
+        from unittest.mock import patch
+        from investalo_trading.futures_broker_plan import CapitalBrokerPlan
+        with patch.object(CapitalBrokerPlan,"native_entry_margin_uses_own_capital",False):
+            legacy=prepare_capital_entry(charged,b.symbol,D(57950),at)
+        self.assertIn("initial_margin_requirement",legacy.reasons)
+        underfunded=replace(funded,baskets=tuple(
+            replace(row,margin_committed=row.margin_committed-D(10),
+                isolated_balance=row.isolated_balance-D(10)) if row.symbol==b.symbol else row
+            for row in funded.baskets))
+        short=prepare_capital_entry(replace(charged,ledger=underfunded),b.symbol,D(57950),at)
+        self.assertIn("initial_margin_requirement",short.reasons)
+        # More funding than the actual remaining isolated equity can absorb
+        # still blocks trading; committed capital never becomes a top-up.
+        unsafe=replace(funded,baskets=tuple(
+            replace(row,isolated_balance=D(0)) if row.symbol==b.symbol else row
+            for row in funded.baskets))
+        rejected=prepare_capital_entry(replace(charged,ledger=unsafe),b.symbol,D(57950),at)
+        self.assertFalse(rejected.allowed)
+        self.assertIn("liquidation_requires_settlement",rejected.reasons)
 
     def test_recovered_average_does_not_block_next_asset_native_margin_capture(self):
         self.pending_rounded()

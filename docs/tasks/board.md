@@ -17,8 +17,15 @@ Validatoren unverändert.79 gepinnte Fälle/Build grün; echter kopierter
 Restore plus Originalvorbereitung8406 im lesenden Kontoabgleich bestätigt.
 Worker Running/execution true; sieben andere Dienste/Images/private
 Hashes/Key1/1/Control/technisches8/Journalpräfix erhalten.
-Nächste tatsächliche Signalausführung `IN_PROGRESS`, keine
-nachträgliche Ausführung abgelaufener H1-Signale.
+Tatsächliche erste Signalausführung `DONE`: regulärer22:00UTC-H1 eröffnet
+BNB1,23@473,12 mit290,9688USDT Margin, einmaliger Attempt8412/
+bestätigte Settlement8413. Keine erzwungene Order.
+Zusätzlicher XRP-Fundingblocker ebenfalls behoben/ausgerollt: Zulassung
+verwendet bereits vereinbarte native Eigenkapitalbasis, Funding bleibt
+real belastet.67 betroffene Kapital-/Entryfälle in66+final1-Läufen,
+finaler Build und tatsächlicher kopierter Vollrestore mit zulässiger
+XRP-Stufe2 grün. Erster tatsächlicher XRP-Nachkauf `IN_PROGRESS`,
+nur bei erneutem frischem H1-Signal.
 
 IP-015/IP-016: [Präziser nativer Nachkauf-Abgleich](
 ../bitget-demo-entry-recovery.md) Implementierung/Deployment `DONE`,03.12.2026.
