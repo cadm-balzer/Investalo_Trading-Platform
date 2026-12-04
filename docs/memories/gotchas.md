@@ -10,6 +10,15 @@
   Fehler innerhalb des30-Sekunden-Versandfensters nicht aus.
   [Abnahme](../bitget-demo-owned-average.md).
 
+- Native isolierte Fundingabzüge müssen in Kaufzulassung und Fillprüfung
+  gleich behandelt werden. Die vorhandene native Eigenkapitalbasis im
+  Fillpfad allein genügte nicht: XRP wurde schon vor Versand abgelehnt,
+  weil die Zulassung bezahltes Funding als fehlendes Erstkapital ansah.
+  Tatsächlich gebundene Kaufmargin prüfen; Funding weiter vollständig in
+  realer isolierter Balance, Kosten, Equity und Liquidationsprüfung lassen.
+  Kein Nachschuss oder Löschen eines echten Halts. Forschung behält ihren
+  bisherigen Vertrag. [Beleg](../bitget-demo-owned-average.md).
+
 - Dockerstatus `running` bedeutet noch keinen gebundenen mTLS-Listener.
   Nach Executor-Recreation vor dem tatsächlichen negativen mTLS-Probe
   begrenzt die Listenerbereitschaft abwarten; temporäres ECONNREFUSED ist

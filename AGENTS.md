@@ -7,7 +7,9 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
-- PR134 merged61ffdab verified; user confirms LINK card and reports missing
+- PR135 merged36c1741 verified during active work (prior PR134/main61ffdab).
+  Internal-average fix is on main; native-principal follow-up separate.
+  User confirms LINK card and reports missing
   fresh entries/XRP add-on despite RSI. Actual prepare8406/cancel8407:
   margin baseline validates all owned positions; LINK internal36-digit
   weighted average trips native HTTP exponent30 before any POST.
@@ -20,7 +22,18 @@ Working Project Folder: /opt/Investalo_Trading-Platform
   Worker-only rollout complete, Running/execution true at21:55UTC04Dec;
   seven other IDs/images/private hashes/key1/1/control/technical8 and
   original journal prefix preserved; all eight overlays, TLS200/read401.
-  New fills await next original fresh H1 signal; no expired replay.
+  Actual natural22:00UTC H1 -> BNB1.23@473.12, own margin290.9688;
+  one attempt8412/settled recover_entry8413, Running8415. No forced entry.
+  Additional XRP second-stage blocker proved from original state: paid
+  isolated funding.93101496 is wrongly required as fresh principal by
+  admission, although native EntryFill already uses own committed capital.
+  Admission now uses same native-only basis/4quantum tolerance; actual
+  funding/equity/reserves/liquidation and old research policy unchanged.
+  67 affected capital/entry cases green in aggregate66+final1; final build/
+  actual no-net original replay confirm XRP stage2 admitted with unchanged
+  funding debit. Final worker-only rollout22:05UTC retains BNB/LINK/XRP/
+  seven other IDs/images/private hashes/control/key1/1/technical8/prefix.
+  XRP actual second fill awaits next original fresh H1; no expired replay.
   Preserve compatible recover_entry/native_stop_exit decoder and exact
   original journal/consumers. See docs/bitget-demo-owned-average.md;
   private receipts infra/local/demo-owned-average/probe-*/rollout-*.
