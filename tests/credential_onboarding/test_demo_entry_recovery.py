@@ -9,7 +9,7 @@ from uuid import UUID
 import test_demo_h1_worker as fixture
 from test_futures_capital_signals import hour
 from investalo_bitget.futures_demo import DemoRejected
-from investalo_credential_store.demo_basket_orders import SignedBasketRequest, milliseconds
+from investalo_credential_store.demo_basket_orders import SignedBasketRequest, milliseconds, basket_journal_intent
 from investalo_credential_store.demo_basket_margin import BasketNativeMarginSource
 from investalo_trading.futures_broker_journal import BrokerEntryJournal, _profile
 from investalo_trading.futures_broker_view import basket_positions
@@ -183,3 +183,31 @@ class EntryRecoveryTests(unittest.TestCase):
         unsafe=apply(valued,EntryFill(b.symbol,D(".001"),D(61000),D("30.49"),D(".0366"),D(2)),
             "missing-real-principal",at)
         self.assertIn("entry_fill_initial_margin_breach",unsafe.halt_reasons)
+
+    def test_recovered_average_does_not_block_next_asset_native_margin_capture(self):
+        self.pending_rounded()
+        self.assertIsNone(self.observe().book.pending)
+        journal=self.c.f.journal
+        frame=hour(journal.state.book.signal,D(57950),all_assets=True)
+        journal.append("native_hour",frame=frame,expected_revision=journal.state.revision,at=frame.close_time)
+        self.c.f.now=milliseconds(frame.close_time);self.c.new_ports()
+        quotes=tuple(fixture.LedgerMark(s,D(57950)) for s in journal.state.book.signal.profile.plan.symbols)
+        journal.append("prices",trade=quotes,marks=quotes,event_id="next-asset-quotes",
+            expected_revision=journal.state.revision,at=self.c.now())
+        journal.append("prepare",symbol="BNBUSDT",planning_price=D(57950),command_id="next-asset",
+            expected_revision=journal.state.revision,at=self.c.now())
+        intent=basket_journal_intent(journal,fixture.BINDING,journal.state,fixture.OWNER)
+        ledger=journal.state.book.signal.economic.ledger
+        average=ledger.baskets[1].average_entry
+        self.assertGreater(abs(average.as_tuple().exponent),30)
+        expected=tuple((b.symbol,b.quantity,b.average_entry,r.price_tick)
+            for b,r in zip(ledger.baskets,ledger.plan.grid_rules,strict=True))
+        lease=self.c.f.provider(intent.binding,fixture.OWNER)
+        baseline=self.source.capture(lease,intent,context=fixture.OWNER,expected_positions=expected,
+            guard=self.c.ports.guard)
+        self.assertEqual(baseline.positions[0].quantity,self.c.native_quantity)
+        self.changes={"openPriceAvg":str(baseline.positions[0].average_entry+D(".01"))}
+        with self.assertRaises(DemoRejected):
+            self.source.capture(lease,intent,context=fixture.OWNER,expected_positions=expected,
+                guard=self.c.ports.guard)
+        self.assertEqual(len(self.c.posts),2)  # Read-only capture sent no further buy.

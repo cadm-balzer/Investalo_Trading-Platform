@@ -1,5 +1,15 @@
 # Technische Fallstricke
 
+- Interne gewichtete Positionsdurchschnitte können nach exakten nativen
+  Teilkäufen mehr Nachkommastellen als HTTP-Eingabezahlen enthalten.
+  Nicht den nativen Wirevalidator auf interne Eigenpositionsbelege
+  anwenden: LINK blockierte dadurch den gesamten Margin-Vorherabgleich
+  vor neuen Käufen. Eigener begrenzter interner Vertrag, keine Rundung des
+  Ledgers und keine Lockerung nativer Preis-/Mengenparameter.
+  Ein späterer `waiting_for_h1_signal`-Status schließt einen vorherigen
+  Fehler innerhalb des30-Sekunden-Versandfensters nicht aus.
+  [Abnahme](../bitget-demo-owned-average.md).
+
 - Dockerstatus `running` bedeutet noch keinen gebundenen mTLS-Listener.
   Nach Executor-Recreation vor dem tatsächlichen negativen mTLS-Probe
   begrenzt die Listenerbereitschaft abwarten; temporäres ECONNREFUSED ist

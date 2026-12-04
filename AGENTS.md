@@ -7,6 +7,23 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
+- PR134 merged61ffdab verified; user confirms LINK card and reports missing
+  fresh entries/XRP add-on despite RSI. Actual prepare8406/cancel8407:
+  margin baseline validates all owned positions; LINK internal36-digit
+  weighted average trips native HTTP exponent30 before any POST.
+  Own bounded internal-average validator/text keeps exact ledger values
+  for before-position intent evidence and whole-account margin capture;
+  strict native number/text/grid/price comparisons unchanged. Old valid
+  intent digests byteidentical.79 pinned Python/final image build green.
+  Actual copied full journal restore plus original unsent8406 read-only
+  capture confirms native LINK152/XRP636; no order/grant/original write.
+  Worker-only rollout complete, Running/execution true at21:55UTC04Dec;
+  seven other IDs/images/private hashes/key1/1/control/technical8 and
+  original journal prefix preserved; all eight overlays, TLS200/read401.
+  New fills await next original fresh H1 signal; no expired replay.
+  Preserve compatible recover_entry/native_stop_exit decoder and exact
+  original journal/consumers. See docs/bitget-demo-owned-average.md;
+  private receipts infra/local/demo-owned-average/probe-*/rollout-*.
 - PR133 merged0b3b306 verified. User reports missing LINK card fields;
   actual second native buy87 adds to65 ->152, not three first stages.
   Actual order priceAvg8.598 rounded, quoteVolume748.014 gives exact VWAP

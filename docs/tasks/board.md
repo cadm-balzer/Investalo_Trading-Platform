@@ -1,12 +1,24 @@
 # Git-basiertes Ticketboard
 
-Stand 2026-11-25. Dieses Board ist das initiale Task-/Ticketsystem ohne
+Stand 2026-12-04. Dieses Board ist das initiale Task-/Ticketsystem ohne
 zusätzliche Tools oder externe Veröffentlichung.
 
 Status: `READY` ausführbar, `IN_PROGRESS` aktiv, `WAITING_DECISION` benötigt
 konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
+
+IP-015/IP-016: [Interne Durchschnittspräzision](
+../bitget-demo-owned-average.md) Implementierung/Workerdeployment `DONE`,
+04.12.2026. Nach PR134 blockiert der36-stellige interne LINK-Durchschnitt
+die native Marginprüfung vor neuen Orders. Eigener begrenzter interner
+Vertrag erhält Durchschnitt und alte Intentdigests; externe Wire-/Grid-
+Validatoren unverändert.79 gepinnte Fälle/Build grün; echter kopierter
+Restore plus Originalvorbereitung8406 im lesenden Kontoabgleich bestätigt.
+Worker Running/execution true; sieben andere Dienste/Images/private
+Hashes/Key1/1/Control/technisches8/Journalpräfix erhalten.
+Nächste tatsächliche Signalausführung `IN_PROGRESS`, keine
+nachträgliche Ausführung abgelaufener H1-Signale.
 
 IP-015/IP-016: [Präziser nativer Nachkauf-Abgleich](
 ../bitget-demo-entry-recovery.md) Implementierung/Deployment `DONE`,03.12.2026.
