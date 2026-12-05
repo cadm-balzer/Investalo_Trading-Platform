@@ -1,11 +1,34 @@
 """Durable native margin baseline; no simulated debit or execution authority."""
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from .capital_digest import CapitalCanonical
 from .futures_ledger import number
 from .futures_replay_journal import _sha
 from .models import precise
+
+
+NATIVE_CASH_TOLERANCE = Decimal(".00000004")
+
+
+def native_average_matches(reported, expected, quantity, tick):
+    """Compare native VWAP without treating sub-cash-quantum drift as money.
+
+    Native positions can round after each partial fill. The economic book
+    keeps exact quote-derived costs. Preserve the original reported-unit
+    allowance, and bound additional drift by the same four USDT cash quanta
+    used by native margin/fee/funding reconciliation. Never exceed one tick.
+    Quantities and actual cash/cost evidence are checked independently.
+    """
+    if any(not isinstance(v, Decimal) or not v.is_finite() or v <= 0
+           for v in (reported, expected, quantity, tick)):
+        return False
+    with localcontext() as context:
+        context.prec = 160
+        difference = (reported-expected).copy_abs()
+        unit = min(Decimal(1).scaleb(reported.as_tuple().exponent), tick)
+        return difference <= tick and (
+            difference <= unit or difference*quantity <= NATIVE_CASH_TOLERANCE)
 
 
 @dataclass(frozen=True)

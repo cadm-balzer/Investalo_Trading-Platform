@@ -7,6 +7,27 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 ## Project state and navigation
 
 - Current phase: local M1 implementation, approved in Q31.
+- PR136 mergedd4ca92a verified. User reports LINK third native buy and
+  missing card fields again. Actual120LINK/quote920.116/two buy bills;
+  native272@8.266121323531 vs exact8.26612132352941… differs by only
+  .000000000432USDT in whole-position cost. Old single reported-unit
+  checks block observe8428. Shared native_average_matches retains native
+  unit, permits additional drift only within existing4 cash quanta and
+  always caps at one tick; same entry/exit/baseline/funding/settlement/stop
+  comparison. Actual quantities/quote/margin/cash/fees/identity stay strict,
+  ledger averages never replaced.101 pinned cases100+final1, build and
+  actual original-copy recovery/full final no-net restore green.
+  Worker-only rollout complete: exactly one original recover_entry8429,
+  no new attempt; eight genuine H1 catchups -> Running/execution true8439.
+  Fresh original Cockpit UID10002/HMAC/all native card matches verified:
+  LINK272/stage3/margin1124.1925/frozen3333.30349287/next7.284/
+  activation8.680; BNB1.23/stage1 and XRP1641/stage2 unchanged.
+  Seven other IDs/images/private hashes/control/key1/1/technical8/original
+  prefix retained, all eight overlays, TLS200/anonymous401. Original
+  browser reload acceptance pending; no fabricated session/order/signal.
+  Preserve shared comparator and compatible forward replay images after
+  actual recovery. See docs/bitget-demo-native-rounding.md; private
+  receipts infra/local/demo-link-third/probe-*/rollout-*/final-acceptance.json.
 - PR135 merged36c1741 verified during active work (prior PR134/main61ffdab).
   Internal-average fix is on main; native-principal follow-up separate.
   User confirms LINK card and reports missing
