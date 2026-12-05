@@ -1,5 +1,15 @@
 # Technische Fallstricke
 
+- Native Positionsdurchschnitte können über mehrere Teilfüllungen mehr
+  als eine berichtete Dezimalstelle vom exakten Quote-VWAP abweichen.
+  LINK-Kauf3 verursachte nur0,000000000432USDT Gesamtabweichung, blieb
+  aber vor Funding/Kartenprojektion hängen. Ein gemeinsamer Vergleich
+  erhält die native Einheit, begrenzt zusätzliche Drift durch die schon
+  vorhandenen vier Geldquanten und immer durch einen Preistick.
+  Entry, Baseline, Funding, Exit und Stop müssen denselben Vertrag nutzen;
+  exakten Ledger-VWAP niemals durch den gerundeten Brokerwert ersetzen.
+  [Beleg und Regressionen](../bitget-demo-native-rounding.md).
+
 - Interne gewichtete Positionsdurchschnitte können nach exakten nativen
   Teilkäufen mehr Nachkommastellen als HTTP-Eingabezahlen enthalten.
   Nicht den nativen Wirevalidator auf interne Eigenpositionsbelege

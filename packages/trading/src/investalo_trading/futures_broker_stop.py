@@ -6,7 +6,7 @@ from decimal import Decimal
 from .capital_digest import CapitalCanonical, digest
 from .futures_broker_entries import BrokerExitRequest, BrokerExitOrder, BrokerExitObservation, observe_broker_exit
 from .futures_broker_funding import BrokerFundingBill, TOLERANCE, milliseconds
-from .futures_broker_margin import BrokerMarginBaseline
+from .futures_broker_margin import BrokerMarginBaseline, native_average_matches
 from .futures_broker_settlement import BrokerOrderFundingSettlement, record_order_funding
 from .futures_ledger import timestamp, number
 from .futures_replay_journal import _sha
@@ -64,7 +64,8 @@ def check_stop_baseline(baseline, ledger):
     for symbol, b in owned.items():
         p = native[symbol]
         tick = ledger.plan.grid_rules[ledger.plan.symbols.index(symbol)].price_tick
-        if (p.quantity != b.quantity or abs(p.average_entry-b.average_entry) > tick
+        if (p.quantity != b.quantity or not native_average_matches(
+                p.average_entry,b.average_entry,b.quantity,tick)
                 or abs(p.allocated_margin-b.isolated_balance) > TOLERANCE
                 or abs(p.funding_total-b.funding_net) > TOLERANCE
                 or abs(p.deducted_fees-b.entry_fees-b.exit_fees) > TOLERANCE

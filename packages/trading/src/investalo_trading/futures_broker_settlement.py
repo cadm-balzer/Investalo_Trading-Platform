@@ -9,7 +9,7 @@ from .futures_broker_entries import (
     _check, _check_cumulative, _finish, observe_broker_entry, observe_broker_exit,
 )
 from .futures_broker_funding import BrokerFundingBill, milliseconds, TOLERANCE
-from .futures_broker_margin import BrokerMarginBaseline
+from .futures_broker_margin import BrokerMarginBaseline, native_average_matches
 from .futures_capital_research import record_capital_event
 from .futures_capital_signals import _finish as finish_signal, _protected, record_signal_economic_event
 from .futures_ledger import BrokerFundingPayment, BrokerFundingCloseFill, timestamp
@@ -80,8 +80,8 @@ def record_order_funding(book, settlement, expected_revision, at):
     for symbol,old in owned.items():
         p = before[symbol]
         tick = ledger.plan.grid_rules[ledger.plan.symbols.index(symbol)].price_tick
-        if (p.quantity != old.quantity or abs(p.average_entry-old.average_entry) >
-                min(D(1).scaleb(p.average_entry.as_tuple().exponent),tick)
+        if (p.quantity != old.quantity or not native_average_matches(
+                p.average_entry, old.average_entry, old.quantity, tick)
                 or abs(p.allocated_margin-old.isolated_balance)>TOLERANCE
                 or abs(p.funding_total-old.funding_net)>TOLERANCE
                 or abs(p.deducted_fees-old.entry_fees-old.exit_fees)>TOLERANCE
@@ -155,8 +155,8 @@ def record_order_funding(book, settlement, expected_revision, at):
             continue
         new=after[old.symbol]
         tick=ledger.plan.grid_rules[ledger.plan.symbols.index(old.symbol)].price_tick
-        if (new.quantity!=old.quantity or abs(new.average_entry-old.average_entry)>
-                min(D(1).scaleb(new.average_entry.as_tuple().exponent),tick)
+        if (new.quantity!=old.quantity or not native_average_matches(
+                new.average_entry,old.average_entry,old.quantity,tick)
                 or abs(new.allocated_margin-old.isolated_balance)>TOLERANCE
                 or abs(new.funding_total-old.funding_net)>TOLERANCE
                 or abs(new.deducted_fees-old.entry_fees-old.exit_fees)>TOLERANCE
