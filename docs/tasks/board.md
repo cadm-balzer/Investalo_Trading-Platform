@@ -1,12 +1,27 @@
 # Git-basiertes Ticketboard
 
-Stand 2026-12-04. Dieses Board ist das initiale Task-/Ticketsystem ohne
+Stand 2026-12-05. Dieses Board ist das initiale Task-/Ticketsystem ohne
 zusätzliche Tools oder externe Veröffentlichung.
 
 Status: `READY` ausführbar, `IN_PROGRESS` aktiv, `WAITING_DECISION` benötigt
 konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
+
+IP-015/IP-016: [Konsistente native Teilfüllungsrundung](
+../bitget-demo-native-rounding.md) Implementierung/Deployment `DONE`,
+05.12.2026. Gemeinsamer finanzieller Durchschnittsvergleich verhindert
+weitere einzelne Fixes an Kauf/Baseline/Funding/Exit/Stop. Native Einheit
+bleibt erhalten, zusätzliche Drift höchstens bestehende vier Geldquanten
+und immer höchstens ein Preistick. Kein Umschreiben des exakten VWAP.
+101 gepinnte Fälle100+final1 inklusive Stufen2–5/Teilfüllungen und
+Recovery→Funding→Baseline→Restore, Build/echter Vollrestore grün.
+Echte Original-Recovery8429 einmal, kein neuer Attempt, Running8439:
+LINK272/drei Käufe/Margin1124,1925USDT/Preisgrenze7,284. BNB1,23/
+XRP1641 unverändert. Nur Worker erneuert; sieben andere Dienste/Images/
+Originalhashes/Key1/1/Control/technisches8/Journalpräfix erhalten,
+TLS200/anonymous401 und frische Karten-Zuordnung für originalen
+Cockpit-UID bestätigt. Browserabnahme nach Neuladen `IN_PROGRESS`.
 
 IP-015/IP-016: [Interne Durchschnittspräzision](
 ../bitget-demo-owned-average.md) Implementierung/Workerdeployment `DONE`,

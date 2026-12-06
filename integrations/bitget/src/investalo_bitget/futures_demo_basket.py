@@ -10,6 +10,7 @@ from . import parse
 from .futures_demo import DemoBinding, DemoRejected, SYMBOLS, PLACE_PATH, DETAIL_PATH, POSITIONS_PATH
 from .futures_demo import clock, digest, number, text
 from .futures_demo_reconcile import OrderObservation, native_id, position_quantities
+from investalo_trading.futures_broker_margin import native_average_matches
 
 VERSION = "bitget-classic-demo-basket-market/1"
 
@@ -375,9 +376,6 @@ def basket_position_match(response, intent, observation, *, context, now_ms, exp
                 reported = parse.amount(row.get("openPriceAvg"))
                 if reported is None or reported <= 0:
                     raise DemoRejected("basket_product_average_mismatch")
-                # Broker VWAP is a rounded decimal. Require overlap with one
-                # unit of the native reported precision, not a price-percent tolerance.
-                unit = min(Decimal(1).scaleb(reported.as_tuple().exponent), ticks[symbol])
-                if abs(reported - average) > unit:
+                if not native_average_matches(reported, average, quantity, ticks[symbol]):
                     raise DemoRejected("basket_product_average_mismatch")
     return True

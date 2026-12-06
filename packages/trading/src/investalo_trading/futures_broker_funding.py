@@ -6,7 +6,7 @@ from decimal import Decimal
 from .allocation import revision
 from .capital_digest import CapitalCanonical, digest
 from .futures_broker_entries import _check, _finish
-from .futures_broker_margin import BrokerMarginBaseline
+from .futures_broker_margin import BrokerMarginBaseline, native_average_matches, NATIVE_CASH_TOLERANCE
 from .futures_capital_research import record_capital_event
 from .futures_capital_signals import _finish as finish_signal, _protected
 from .futures_ledger import BrokerFundingPayment, number, timestamp
@@ -14,7 +14,7 @@ from .futures_replay_journal import _sha
 from .models import precise
 
 D = Decimal
-TOLERANCE = D(".00000004")
+TOLERANCE = NATIVE_CASH_TOLERANCE
 EPOCH = datetime.fromisoformat("1970-01-01T00:00:00+00:00")
 
 
@@ -97,8 +97,8 @@ def record_broker_funding(book, batch, expected_revision, at):
         new = native[symbol]
         index = ledger.plan.symbols.index(symbol)
         tick = ledger.plan.grid_rules[index].price_tick
-        if (new.quantity != old.quantity or abs(new.average_entry - old.average_entry) >
-                min(D(1).scaleb(new.average_entry.as_tuple().exponent), tick)
+        if (new.quantity != old.quantity or not native_average_matches(
+                new.average_entry, old.average_entry, old.quantity, tick)
                 or abs(new.deducted_fees - old.entry_fees - old.exit_fees) > TOLERANCE
                 or abs(new.realized_pnl - old.realized_price_pnl) > TOLERANCE
                 or abs(new.funding_total - old.funding_net - totals.get(symbol, D(0))) > TOLERANCE):
