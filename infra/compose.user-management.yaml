@@ -1,0 +1,43 @@
+# Add to the existing overlays after migration, pilot bootstrap and SMTP preparation.
+services:
+  cockpit:
+    environment:
+      COCKPIT_USER_MANAGEMENT: "1"
+
+  api:
+    environment:
+      API_INVITATION_DIRECTORY: /run/invited-identities
+    volumes:
+      - type: bind
+        source: ./local/user-management/identities
+        target: /run/invited-identities
+        bind:
+          create_host_path: false
+
+  authelia:
+    environment:
+      AUTHELIA_NOTIFIER_SMTP_PASSWORD_FILE: /run/secrets/authelia_mfa_smtp_password
+    volumes:
+      - type: bind
+        source: ./local/user-management/authelia.yml
+        target: /config/configuration.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/user-management/identities
+        target: /config/invited-identities
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - authelia_mfa_smtp_password
+    networks:
+      identity_mail_egress: {}
+
+secrets:
+  authelia_mfa_smtp_password:
+    file: ./local/user-management/mfa-smtp-password
+
+networks:
+  identity_mail_egress: {}

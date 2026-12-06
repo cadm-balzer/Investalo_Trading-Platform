@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Prepare the private Authelia directory and MFA notification configuration."""
+import argparse
+from getpass import getpass
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+
+LOCAL = Path(__file__).resolve().parents[1] / "local"
+API_UID = 10003
+AUTHELIA_UID = 10004
+
+
+def read_pilot_source(path: Path) -> str:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != AUTHELIA_UID or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o400 or not 0 < info.st_size <= 65536):
+            raise ValueError("Unexpected pilot identity source")
+        return source.read(65537).decode("utf-8")
+
+
+def pilot_directory(source: str) -> dict:
+    match = re.fullmatch(
+        r"users:\n  pilot:\n    disabled: false\n    displayname: '([^'\n]+)'\n"
+        r'    password: "(\$argon2id\$[A-Za-z0-9+/=,$]+)"\n'
+        r"    email: '([^'\n]+)'\n    groups: \['invited'\]\n", source,
+    )
+    if not match:
+        raise ValueError("Unexpected pilot identity format")
+    name, password_hash, email = match.groups()
+    return {"users": {"pilot": {"disabled": False, "displayname": name, "email": email,
+                                "password": password_hash, "groups": ["invited"]}}}
+
+
+def configuration(source: str, *, host: str, username: str, sender: str) -> str:
+    def replace(old, new):
+        nonlocal source
+        if source.count(old) != 1:
+            raise ValueError("Unexpected Authelia configuration")
+        source = source.replace(old, new)
+
+    replace("    path: '/config/users.yml'\n    watch: false\n",
+            "    path: '/config/invited-identities/users.json'\n    watch: true\n")
+    replace("  password_reset:\n    disable: true\n",
+            "  password_reset:\n    disable: true\n  password_change:\n    disable: true\n")
+    replace("notifier:\n  filesystem:\n    filename: '/var/lib/authelia/notification.txt'\n",
+            f"notifier:\n  smtp:\n    address: {json.dumps(f'submissions://{host}:465')}\n"
+            f"    username: {json.dumps(username)}\n    sender: {json.dumps(sender)}\n"
+            f"    startup_check_address: {json.dumps(sender)}\n"
+            f"    tls:\n      server_name: {json.dumps(host)}\n      minimum_version: 'TLS1.2'\n")
+    return source
+
+
+def write(path: Path, text: str, uid: int, gid: int, mode: int) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, "wb") as output:
+        os.fchown(output.fileno(), uid, gid)
+        os.fchmod(output.fileno(), mode)
+        output.write(text.encode())
+        output.flush()
+        os.fsync(output.fileno())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smtp-host", required=True)
+    parser.add_argument("--smtp-username", required=True)
+    parser.add_argument("--smtp-sender", required=True)
+    args = parser.parse_args()
+    try:
+        if (os.geteuid() != 0 or not sys.stdin.isatty()
+                or not re.fullmatch(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+", args.smtp_host)
+                or not re.fullmatch(r"[A-Za-z0-9._+%-]{1,128}(?:@[A-Za-z0-9.-]{1,125})?", args.smtp_username)
+                or not re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", args.smtp_sender)):
+            raise ValueError("Invalid setup options")
+        local = LOCAL.lstat()
+        if not stat.S_ISDIR(local.st_mode) or local.st_uid != 0 or stat.S_IMODE(local.st_mode) != 0o700:
+            raise ValueError("Invalid environment")
+        root = LOCAL / "user-management"
+        if root.exists() or root.is_symlink():
+            raise ValueError("Existing configuration")
+        users = pilot_directory(read_pilot_source(LOCAL / "users.yml"))
+        config = configuration(read_pilot_source(LOCAL / "authelia-public-preview.yml"),
+                               host=args.smtp_host, username=args.smtp_username, sender=args.smtp_sender)
+        password = getpass("SMTP-Passwort für Authelia: ")
+        if not password or any(ord(char) < 32 or ord(char) == 127 for char in password):
+            raise ValueError("Invalid SMTP password")
+        root.mkdir(mode=0o700)
+        identities = root / "identities"
+        identities.mkdir(mode=0o700)
+        os.chown(identities, API_UID, AUTHELIA_UID)
+        os.chmod(identities, 0o2750)
+        write(identities / "users.json", json.dumps(users, ensure_ascii=False) + "\n", API_UID, AUTHELIA_UID, 0o640)
+        write(root / "authelia.yml", config, AUTHELIA_UID, AUTHELIA_UID, 0o400)
+        write(root / "mfa-smtp-password", password, AUTHELIA_UID, AUTHELIA_UID, 0o400)
+        print("Geschützte Authelia-Konfiguration und Pilotidentität vorbereitet.")
+        return 0
+    except (OSError, ValueError, EOFError):
+        print("Vorbereitung abgelehnt. Prüfe Eingaben und lokale Dateien.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

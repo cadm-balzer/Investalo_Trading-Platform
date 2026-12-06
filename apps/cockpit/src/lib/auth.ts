@@ -4,10 +4,11 @@ import { getConfig, type Config } from "./config.ts";
 import { EncryptedStore } from "./store.ts";
 import { LOGIN_COOKIE, SESSION_COOKIE, randomToken, sameSecret, signedState, validState } from "./security.ts";
 import { authorizationUrl, exchangeIdentity } from "./oidc.ts";
-import { apiRequest, type Membership } from "./backend.ts";
+import { apiRequest, BackendError, type Membership } from "./backend.ts";
 import type { Principal } from "./internal-token.ts";
 
 type LoginState = { expiresAt: number; startedAt: number; binding: string; nonce: string; verifier: string };
+type CurrentUser = { user: { auth_epoch: number }; memberships: Membership[] };
 export type Session = Principal & {
   tenantId: string; authEpoch: number; expiresAt: number; displayName: string; tenantName: string; csrf: string;
 };
@@ -31,7 +32,17 @@ export async function finishLogin(state: string, code: string, binding: string):
   if (!attempt || !sameSecret(attempt.binding, binding)) throw new Error("CALLBACK_REPLAYED");
   const identity = await exchangeIdentity(config, attempt, code, "/api/auth/callback");
   const principal: Principal = { subject: identity.subject, issuer: config.issuer, oidcAuthTime: identity.authTime };
-  const me = await apiRequest<{ user: { auth_epoch: number }; memberships: Membership[] }>(principal, "/v1/me", {}, config);
+  let me: CurrentUser;
+  try {
+    me = await apiRequest<CurrentUser>(principal, "/v1/me", {}, config);
+  } catch (error) {
+    if (!(error instanceof BackendError) || error.status !== 403 ||
+        process.env.COCKPIT_USER_MANAGEMENT !== "1" || !identity.invitationUsername) throw error;
+    await apiRequest(principal, "/v1/user-invitations/link", {
+      method: "POST", body: JSON.stringify({ username: identity.invitationUsername }),
+    }, config);
+    me = await apiRequest<CurrentUser>(principal, "/v1/me", {}, config);
+  }
   const membership = me.memberships[0];
   if (!membership || !Number.isSafeInteger(me.user.auth_epoch)) throw new Error("MEMBERSHIP_REQUIRED");
   const previous = (await cookies()).get(SESSION_COOKIE)?.value;

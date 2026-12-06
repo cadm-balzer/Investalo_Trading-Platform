@@ -39,6 +39,7 @@ test("actual admin page protects visitors and other owners; admitted admin recei
     "next/navigation":{notFound:()=>{throw new Error("404");}},
     "@/lib/auth":{getSession:async()=>session},
     "@/lib/admin-mail-server":{adminMailAvailable:async()=>allowed,adminMailSummary:async()=>summary},
+    "@/lib/user-management-server":{userManagementEnabled:()=>false},
     "@/components/dashboard":{Shell:({children}:any)=>React.createElement("main",{},children)},
     "@/components/login":{Login:()=>React.createElement("p",{},"Login fixture")},
     "@/components/admin-mail-form":form,

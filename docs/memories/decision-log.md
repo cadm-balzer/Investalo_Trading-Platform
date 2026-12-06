@@ -1,5 +1,15 @@
 # Entscheidungsprotokoll
 
+## Benutzerverwaltung im Privatpilot · 06.12.2026
+
+Der Nutzer zieht die Benutzerverwaltung vor FTMO vor. Nur eingeladene
+Personen erhalten Zugang. Admin und Member sind Plattformgruppen.
+`manage_users` berechtigt zum Admin-Menü, zu Einladungen und zur
+Gruppenzuordnung. Der Pilot ist der erste vorgesehene Admin. Neue Nutzer
+erhalten beim MFA-bestätigten OIDC-Login einen eigenen Mandanten.
+Der Admin teilt den einmalig angezeigten Link persönlich.
+[Ablauf und Installation](../user-management.md).
+
 ## D-152 — Genehmigten einzelnen Demotest operativ anschließen
 
 Nach PR114 verlangt der Nutzer den tatsächlichen Start. Die notwendige

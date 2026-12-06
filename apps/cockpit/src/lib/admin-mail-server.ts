@@ -8,6 +8,7 @@ import { requireCsrf, requireSameOrigin } from "./security.ts";
 import { loadMailAuthority, mailStore, type MailAuthority } from "./admin-mail-authority.ts";
 import { mailFailure, type AdminMailStore } from "./admin-mail-state.ts";
 import { sendEmailCode } from "./admin-smtp.ts";
+import { adminAccess, userManagementEnabled } from "./user-management-server.ts";
 
 const runtimeKey = Symbol.for("investalo.platform-admin-mail/1");
 type Runtime = { digest: string; authority: MailAuthority; store: AdminMailStore };
@@ -27,6 +28,7 @@ async function authorize(session: Session, a: MailAuthority, fresh: boolean) {
   const original = snapshotAuthorizedSession(session);
   if (original.subject !== a.subject || original.issuer !== a.issuer || original.tenantId !== a.tenantId ||
     fresh && (original.oidcAuthTime > now() || now() - original.oidcAuthTime > 900)) throw mailFailure();
+  if (userManagementEnabled() && !await adminAccess(original)) throw mailFailure();
   const me = await apiRequest<unknown>(original, "/v1/me");
   const root = exactObject(me, ["user", "memberships", "live_enabled"]);
   const user = exactObject(root.user, ["id", "subject", "auth_epoch"]);

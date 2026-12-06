@@ -45,7 +45,10 @@ export async function authorizationUrl(config: Config, attempt: OidcAttempt, sta
     // max_age=0 loops in Authelia 4.39.28. Verify the signed auth_time against
     // the stored flow start in addition to requesting interactive authentication.
     prompt: "login",
-    claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true }, name: null } }),
+    claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true }, name: null,
+      ...(path === "/api/auth/callback" && process.env.COCKPIT_USER_MANAGEMENT === "1"
+        ? { preferred_username: { essential: true } } : {}),
+    } }),
   }).toString();
   return url.toString();
 }

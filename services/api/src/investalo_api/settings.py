@@ -33,6 +33,7 @@ class Settings:
     demo_credential_metadata: bool = False
     demo_trading_passkey_authorizations: bool = False
     demo_trading_credential_metadata: bool = False
+    invitation_directory: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -59,6 +60,7 @@ class Settings:
             demo_credential_metadata=os.getenv("API_DEMO_CREDENTIAL_METADATA") == "1",
             demo_trading_passkey_authorizations=os.getenv("API_DEMO_TRADING_PASSKEY_AUTHORIZATIONS") == "1",
             demo_trading_credential_metadata=os.getenv("API_DEMO_TRADING_CREDENTIAL_METADATA") == "1",
+            invitation_directory=os.getenv("API_INVITATION_DIRECTORY") or None,
             passkey_origin=os.getenv("API_PASSKEY_ORIGIN"),
             paper_status_preview=os.getenv("API_PAPER_STATUS_PREVIEW") == "1",
             futures_paper_settings_preview=os.getenv("API_FUTURES_PAPER_SETTINGS_PREVIEW") == "1",

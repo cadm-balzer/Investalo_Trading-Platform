@@ -6,6 +6,12 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 06.12.2026: User management before FTMO. Admin Settings → Benutzerverwaltung
+  uses database-backed Admin/Member platform groups and personal tenant scopes.
+  Admins create or revoke one-time invitations and assign groups. The existing
+  pilot is the intended first admin. Production requires separately approved
+  activation and Authelia SMTP for first MFA registration.
+  See docs/user-management.md.
 - Current phase: local M1 implementation, approved in Q31.
 - PR136 mergedd4ca92a verified. User reports LINK third native buy and
   missing card fields again. Actual120LINK/quote920.116/two buy bills;
