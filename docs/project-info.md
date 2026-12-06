@@ -66,6 +66,20 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+05.12.2026: PR136/main`d4ca92a` bestätigt. XRP-Nachkauf ist tatsächlich
+verbucht:1641/Stufe2. Erneute fehlende LINK-Felder stammen vom dritten
+Kauf120LINK mit mehreren Teilfüllungen: native Positionsrundung liegt
+1,59×10⁻¹²USDT je LINK über dem exakten VWAP. Der
+[gemeinsame finanzielle Rundungsabgleich](bitget-demo-native-rounding.md)
+behebt die Ursache in Kauf, Baseline, Funding, Exit und Stop.
+101 gepinnte Fälle100+final1/Build/echter kopierter Vollrestore grün.
+Worker-only ausgerollt; Original-Recovery8429 einmal, kein neuer Attempt,
+Running8439. Aktuelle native Karten-Zuordnung für ursprünglichen
+Cockpit-UID bestätigt: LINK272/drei Käufe/1124,1925USDT Margin,
+nächste Preisgrenze7,284. BNB/XRP, sieben andere Dienste/Images,
+private Hashes/Key1/1/Control/technisches8/Originalpräfix erhalten.
+Originale Browserabnahme nach Neuladen steht aus.
+
 04.12.2026: PR134/main`61ffdab`, dann PR135/main`36c1741` bestätigt;
 LINK-Karte vom Nutzer abgenommen.
 Neue Einstiege/Nachkäufe scheitern tatsächlich vor POST an der

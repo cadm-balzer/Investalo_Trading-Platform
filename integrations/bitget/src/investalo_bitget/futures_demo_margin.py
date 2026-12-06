@@ -12,13 +12,15 @@ from . import parse
 from .futures_demo import DemoRejected, SYMBOLS, clock, number
 from .futures_demo_basket import _frame, basket_position_match, BasketMarketIntent, BasketExitIntent, owned_average
 from .futures_demo_reconcile import OrderObservation, native_id, position_quantities
-from investalo_trading.futures_broker_margin import BrokerMarginBaseline, BrokerMarginPosition
+from investalo_trading.futures_broker_margin import (
+    BrokerMarginBaseline, BrokerMarginPosition, native_average_matches, NATIVE_CASH_TOLERANCE,
+)
 from investalo_trading.capital_digest import digest
 from investalo_trading.models import precise
 from .futures_demo_policy import ApprovedDemoStrategyPolicy
 
 Q = Decimal(".00000001")
-MONEY_TOLERANCE = 4 * Q
+MONEY_TOLERANCE = NATIVE_CASH_TOLERANCE
 MAX_PAGES = 8
 
 
@@ -99,7 +101,7 @@ def capture_margin_baseline(wallet_response, positions_response, intent, *,
         raise DemoRejected("foreign_margin_baseline_quantity")
     for symbol, p in actual.items():
         _, average, tick = expected[symbol]
-        if abs(p.average_entry - average) > min(Decimal(1).scaleb(p.average_entry.as_tuple().exponent), tick):
+        if not native_average_matches(p.average_entry, average, p.quantity, tick):
             raise DemoRejected("foreign_margin_baseline_average")
     return baseline
 

@@ -254,3 +254,46 @@ class EntryRecoveryTests(unittest.TestCase):
             self.source.capture(lease,intent,context=fixture.OWNER,expected_positions=expected,
                 guard=self.c.ports.guard)
         self.assertEqual(len(self.c.posts),2)  # Read-only capture sent no further buy.
+
+    def test_partial_fill_rounding_survives_recovery_funding_and_next_native_baseline(self):
+        self.pending_rounded();self.fund_after_fill()
+        from decimal import ROUND_CEILING
+        with localcontext() as context:
+            context.prec=36
+            self.c.native_average=self.c.native_average.quantize(
+                D("1e-12"),rounding=ROUND_CEILING)+D("1e-12")
+        result=self.observe()
+        self.assertIsNone(result.book.pending)
+        basket=result.book.signal.economic.ledger.baskets[1]
+        self.assertNotEqual(basket.average_entry,self.c.native_average)
+        self.assertFalse(result.book.signal.economic.ledger.halted)
+        self.c.f.now+=1;self.c.new_ports()
+        source=BasketNativeMarginSource(transport=self.native,milliseconds=lambda:self.c.f.now,
+            policy=self.c.policy)
+        from investalo_credential_store.demo_basket_funding import BasketNativeFundingSource
+        dispatcher=self.c.f.dispatcher(read_transport=self.native,order_transport=self.send,
+            margin_resolver=None,margin_source=source,funding_source=BasketNativeFundingSource(source),
+            authorize_once=self.c.consumer)
+        self.assertIsNotNone(dispatcher.funding(context=fixture.OWNER,
+            expected_revision=self.c.f.journal.state.revision))
+        journal=self.c.f.journal
+        frame=hour(journal.state.book.signal,D(57950),all_assets=True)
+        journal.append("native_hour",frame=frame,expected_revision=journal.state.revision,at=frame.close_time)
+        self.c.f.now=milliseconds(frame.close_time);self.c.new_ports()
+        quotes=tuple(fixture.LedgerMark(s,D(57950)) for s in journal.state.book.signal.profile.plan.symbols)
+        journal.append("prices",trade=quotes,marks=quotes,event_id="rounded-next-quotes",
+            expected_revision=journal.state.revision,at=self.c.now())
+        journal.append("prepare",symbol="BNBUSDT",planning_price=D(57950),command_id="rounded-next",
+            expected_revision=journal.state.revision,at=self.c.now())
+        intent=basket_journal_intent(journal,fixture.BINDING,journal.state,fixture.OWNER)
+        ledger=journal.state.book.signal.economic.ledger
+        expected=tuple((b.symbol,b.quantity,b.average_entry,g.price_tick)
+            for b,g in zip(ledger.baskets,ledger.plan.grid_rules,strict=True))
+        lease=self.c.f.provider(intent.binding,fixture.OWNER)
+        source.capture(lease,intent,context=fixture.OWNER,expected_positions=expected,guard=self.c.ports.guard)
+        receipt=journal.receipt;header=journal._header
+        journal.close()
+        self.c.f.journal=BrokerEntryJournal.restore(self.c.f.path,journal_id=UUID(header["journal_id"]),
+            profile_digest=_profile(header["profile"]).profile_digest,minimum_receipt=receipt)
+        self.assertEqual(self.c.f.journal.receipt,receipt)
+        self.assertEqual(len(self.c.posts),2)
