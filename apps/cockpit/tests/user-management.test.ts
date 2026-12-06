@@ -12,6 +12,7 @@ const origin = "https://cockpit.test";
 const issuer = "https://auth.cockpit.test";
 const username = "invite-" + "a".repeat(32);
 const inviteToken = security.randomToken();
+const email = "member@example.invalid";
 
 function load(t: test.TestContext) {
   const previous = process.env.COCKPIT_USER_MANAGEMENT;
@@ -27,13 +28,19 @@ function load(t: test.TestContext) {
     status: number;
     constructor(status: number) { super(); this.status = status; }
   }
-  const state = { bound: { handle: security.randomToken(), session }, allowed: true };
+  const state = { bound: { handle: security.randomToken(), session }, allowed: true, mail: "submitted" };
+  const messages: { kind: string; recipient: string; url: string }[] = [];
   const dependencies: Record<string, unknown> = {
     "server-only": {}, "node:crypto": crypto, react: { cache: (fn: object) => fn },
     "./auth.ts": { getBoundSession: async () => state.bound },
     "./config.ts": { getConfig: async () => ({ origin, issuer }) },
     "./authorized-session.ts": sessionChecks, "./passkey-enrollment-state.ts": codecs,
     "./credential-action-contracts.ts": { canonicalUuid }, "./security.ts": security,
+    "./admin-mail-state.ts": { mailAddress: (value: unknown) => value },
+    "./user-management-mail.ts": { sendUserManagementMail: async (kind: string, recipient: string, url: string) => {
+      messages.push({ kind, recipient, url });
+      return state.mail;
+    } },
     "./backend.ts": { BackendError, apiRequest: async (principal: unknown, path: string, options: { method: string; body: string }) => {
       calls.push({ principal, path, options });
       if (path === "/v1/admin/access") return { allowed: state.allowed };
@@ -41,7 +48,7 @@ function load(t: test.TestContext) {
         if (!state.allowed) throw new BackendError(403);
         return { token: inviteToken };
       }
-      return { username };
+      return { username, email };
     } },
   };
   const code = ts.transpileModule(readFileSync(new URL("../src/lib/user-management-server.ts", import.meta.url), "utf8"),
@@ -52,11 +59,11 @@ function load(t: test.TestContext) {
     method: "POST", headers: { Origin: source, "Content-Type": "application/json", "X-CSRF-Token": csrf },
     body: JSON.stringify(payload),
   });
-  return { server: module.exports, session, state, request, calls };
+  return { server: module.exports, session, state, request, calls, messages };
 }
 
 test("admin invitation requires CSRF and current backend permission; URL fragment stays local", async t => {
-  const { server, session, state, request, calls } = load(t);
+  const { server, session, state, request, calls, messages } = load(t);
   const payload = { action: "invite", name: "Member", email: "member@example.invalid", group: "member" };
   const path = "/api/admin/users";
   assert.equal((await server.changeUserManagement(request(path, payload, origin, "wrong"))).status, 400);
@@ -65,23 +72,29 @@ test("admin invitation requires CSRF and current backend permission; URL fragmen
   assert.equal(await server.adminAccess(session as Parameters<typeof server.adminAccess>[0]), true);
   const accepted = await server.changeUserManagement(request(path, payload));
   assert.equal(accepted.status, 201);
-  const url = new URL((await accepted.json()).link);
+  const result = await accepted.json();
+  const url = new URL(result.link);
+  assert.equal(result.mail, "submitted");
+  assert.deepEqual(messages, [{ kind: "invitation", recipient: email, url: url.href }]);
   assert.equal(url.pathname, "/einladung");
   assert.equal(url.search, "");
   assert.equal(url.hash, `#${inviteToken}`);
   state.allowed = false;
   assert.equal(await server.adminAccess(session as Parameters<typeof server.adminAccess>[0]), false);
   assert.equal((await server.changeUserManagement(request(path, payload))).status, 403);
+  assert.equal(messages.length, 1);
 });
 
 test("invitation checks the token before hashing and forwards only an Authelia Argon2id digest", async t => {
-  const { server, request, calls } = load(t);
+  const { server, request, calls, messages, state } = load(t);
   const path = "/api/invitations/accept", password = "a long fixture passphrase";
   assert.equal((await server.acceptUserInvitation(request(path, { token: inviteToken, password: "short" }))).status, 422);
   assert.equal(calls.length, 0);
+  state.mail = "unconfirmed";
   const response = await server.acceptUserInvitation(request(path, { token: inviteToken, password }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { username });
+  assert.deepEqual(await response.json(), { email, mail: "unconfirmed" });
+  assert.deepEqual(messages, [{ kind: "welcome", recipient: email, url: origin }]);
   assert.deepEqual(calls.map(call => call.path), ["/v1/user-invitations/check", "/v1/user-invitations/accept"]);
   assert.equal(calls[0].options.body, JSON.stringify({ token: inviteToken }));
   assert.doesNotMatch(JSON.stringify(calls), /a long fixture passphrase/);

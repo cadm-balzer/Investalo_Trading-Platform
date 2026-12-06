@@ -21,7 +21,7 @@ from investalo_api.user_management import PUBLIC_PRINCIPAL
 @pytest.fixture
 def setup(tmp_path):
     if not os.getenv("API_TEST_ADMIN_USER"):
-        pytest.skip("Requires isolated PostgreSQL with migrations through 021")
+        pytest.skip("Requires isolated PostgreSQL with migrations through 022")
     source = Settings.from_environment()
     runtime = replace(source, invitation_directory=str(tmp_path))
     operator = replace(source, database_parameters={**source.database_parameters, "user": os.environ["API_TEST_ADMIN_USER"]},
@@ -34,7 +34,7 @@ def setup(tmp_path):
         db.execute("INSERT INTO platform.accounts(tenant_id,name,broker,mode,currency) VALUES (%s,'Pilot only','bitget','paper','USDT')", (tenant,))
     tmp_path.chmod(0o2750)
     directory = tmp_path / "users.json"
-    directory.write_text('{"users":{"pilot":{"password":"original"}}}')
+    directory.write_text('{"users":{"pilot":{"password":"original","email":"pilot@example.invalid"}}}')
     directory.chmod(0o640)
     return runtime, operator, pilot, tenant, pilot_subject, directory
 
@@ -92,6 +92,10 @@ def test_admin_groups_invitation_and_tenant_isolation(setup):
     enroll("check", expired, 404)
 
     chosen = invite("member@example.invalid", "member")
+    call("/v1/admin/invitations", payload={"name": "Duplicate", "email": "MEMBER@example.invalid",
+                                           "group": "admin"}, status=409)
+    call("/v1/admin/invitations", payload={"name": "Duplicate", "email": "PILOT@example.invalid",
+                                           "group": "admin"}, status=409)
     assert chosen not in json.dumps(call("/v1/admin/users"))
     username = enroll("check", chosen, 200)["username"]
     fake_hash = "$argon2id$v=19$m=65536,t=3,p=2$" + "a" * 22 + "$" + "a" * 43

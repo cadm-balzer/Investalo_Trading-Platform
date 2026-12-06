@@ -3,6 +3,11 @@ services:
   cockpit:
     environment:
       COCKPIT_USER_MANAGEMENT: "1"
+      COCKPIT_USER_MAIL_FILE: /run/secrets/cockpit_user_mail
+    secrets:
+      - cockpit_user_mail
+    networks:
+      mail_submission_egress: {}
 
   api:
     environment:
@@ -17,6 +22,7 @@ services:
   authelia:
     environment:
       AUTHELIA_NOTIFIER_SMTP_PASSWORD_FILE: /run/secrets/authelia_mfa_smtp_password
+      AUTHELIA_AUTHENTICATION_BACKEND_FILE_SEARCH_EMAIL: "true"
     volumes:
       - type: bind
         source: ./local/user-management/authelia.yml
@@ -36,8 +42,11 @@ services:
       identity_mail_egress: {}
 
 secrets:
+  cockpit_user_mail:
+    file: ./local/user-management/cockpit-mail.json
   authelia_mfa_smtp_password:
     file: ./local/user-management/mfa-smtp-password
 
 networks:
   identity_mail_egress: {}
+  mail_submission_egress: {}

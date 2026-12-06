@@ -68,9 +68,8 @@ export async function getBoundSession(): Promise<{ handle: string; session: Sess
   } catch { return null; }
 }
 
-export async function destroySession(): Promise<void> {
-  const id = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (id) await sessionStore(await getConfig()).delete(id);
+export async function destroySession(handle: string, config: Config): Promise<void> {
+  await sessionStore(config).delete(handle);
 }
 
 export { LOGIN_COOKIE };

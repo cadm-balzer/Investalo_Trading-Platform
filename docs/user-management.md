@@ -1,12 +1,19 @@
 # Benutzerverwaltung im Privatpilot
 
 **Admin Settings → Benutzerverwaltung** zeigt Nutzer und offene Einladungen. Ein
-Admin gibt Name, E-Mail für die MFA-Einrichtung und Gruppe an. Das Cockpit zeigt
-beim Erstellen einen 48 Stunden gültigen Einladungslink zum persönlichen Teilen.
-Die empfangende Person wählt ihr Passwort und richtet bei Authelia den zweiten
-Faktor ein. Erst der bestätigte OIDC-Login legt den Cockpitzugang und den eigenen
+Admin gibt Name, E-Mail-Adresse und Gruppe an. Das Cockpit sendet eine
+Einladungsmail mit einem einmalig nutzbaren Link, der 48 Stunden gilt. Der
+Admin kann den Link zusätzlich kopieren. Nach dem Speichern des Passworts erhält
+die eingeladene Person eine Begrüßungsmail. Sie meldet sich per E-Mail-Adresse
+an und richtet bei Authelia den zweiten Faktor ein. Die interne Konto-ID bleibt
+auch bei bestehenden Konten gültig. Erst der bestätigte OIDC-Login legt den Cockpitzugang und den eigenen
 Mandanten an. Offene Einladungen lassen sich widerrufen. Gruppen lassen sich
 nachträglich wechseln. Der letzte aktive Admin kann seine Gruppe nicht verlassen.
+
+Pro E-Mail-Adresse ist ein Konto oder eine offene Einladung möglich.
+Das Cockpit zeigt an, wenn der Mailserver die Übergabe einer Nachricht nicht
+bestätigt. Bei einer Einladung bleibt die Kopierfunktion verfügbar. Das
+bereits gespeicherte Passwort gilt auch dann.
 
 | Gruppe | Cockpit | Admin Settings und Benutzerverwaltung |
 | --- | --- | --- |
@@ -35,7 +42,8 @@ und [OIDC-Claims](https://www.authelia.com/integration/openid-connect/openid-con
    Konfiguration und OIDC-Identitätsdaten sichern. Bestehende Compose-Overlays
    und Images erfassen.
 2. Das geprüfte Migration-Image für `python -m investalo_api.migrate` verwenden.
-   Mit demselben dedizierten DB-Login einmalig
+   Migration `022` verhindert doppelte Einladungen an dieselbe E-Mail-Adresse.
+   Bei der Erstinstallation mit demselben dedizierten DB-Login einmalig
    `python -m investalo_api.bootstrap_user_management --user-id … --tenant-id … --issuer …`
    aufrufen. Die Werte stammen aus dem bestehenden privaten Pilot-Manifest.
 3. `infra/scripts/prepare-user-management.py --smtp-host … --smtp-username … --smtp-sender …`
@@ -43,15 +51,21 @@ und [OIDC-Claims](https://www.authelia.com/integration/openid-connect/openid-con
    erzeugt die Authelia-Konfiguration. Das SMTP-Passwort wird verdeckt am TTY
    eingelesen. Authelia bestätigt die E-Mail-Adresse per SMTP, bevor der Nutzer
    TOTP oder WebAuthn einrichtet. Der bisherige Dateinotifier und
-   die separate Cockpit-SMTP-Konfiguration erfüllen diesen Ablauf alleine nicht.
+   die separate Cockpit-SMTP-Verwaltung für den Pilot erfüllen diesen Ablauf alleine nicht.
+   Das Skript richtet auch die nur für das Cockpit lesbare Datei `cockpit-mail.json`
+   für Einladungs- und Begrüßungsmails ein. Bei einer bestehenden Installation
+   mit denselben SMTP-Parametern zusätzlich `--prepare-cockpit-mail` angeben.
    [Authelia SMTP](https://www.authelia.com/configuration/notifications/smtp/).
 4. `infra/compose.user-management.yaml` nach den acht bestehenden Overlays laden.
    Nur API, Cockpit und Authelia mit den geprüften Images erneuern. Authelia
-   vorab mit der neuen Konfiguration prüfen. PostgreSQL, Journal und der
+   vorab mit der neuen Konfiguration prüfen. Vor der Umstellung einer vorhandenen
+   Installation die E-Mail-Adressen im Authelia-Verzeichnis auf Duplikate
+   prüfen. PostgreSQL, Journal und der
    laufende Demo-Trading-Worker benötigen keinen Neustart.
 5. Im Pilotkonto **Admin Settings → Benutzerverwaltung** öffnen. Einen
    persönlichen Admin und einen Member einladen. Die Einladungen in getrennten
-   Browserprofilen annehmen. Jeweils Passwort, E-Mail-Code und MFA bestätigen.
+   Browserprofilen annehmen. Einladung, Begrüßungsmail, E-Mail-Login, MFA und
+   Abmeldung jeweils im Browser prüfen.
    Mit dem Member die Admin-Links und den Zugriff über direkte URLs prüfen.
 
 Die Registrierung ist bis zum Overlay deaktiviert. Nach der ersten Einladung

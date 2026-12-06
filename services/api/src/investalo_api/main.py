@@ -140,7 +140,7 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
                 if not present:
                     return JSONResponse({"status": "unavailable"}, status_code=503)
                 if configuration.invitation_directory and not connection.execute(
-                    "SELECT 1 FROM platform.schema_migrations WHERE version='021_user_management'"
+                    "SELECT 1 FROM platform.schema_migrations WHERE version='022_invitation_email_uniqueness'"
                 ).fetchone():
                     return JSONResponse({"status": "unavailable"}, status_code=503)
         except (psycopg.Error, HTTPException):

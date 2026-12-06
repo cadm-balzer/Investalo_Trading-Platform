@@ -134,3 +134,24 @@ export async function sendPasskeyTicket(settings: MailSettings, recipient: strin
     "Wenn du diese Registrierung nicht angefordert hast, ignoriere diese Nachricht.", "",
   ]);
 }
+
+export async function sendInvitationMail(settings: MailSettings, recipient: string, link: string) {
+  const url = new URL(link);
+  if (url.protocol !== "https:" || url.username || url.password || url.search ||
+      url.pathname !== "/einladung" || !/^#[A-Za-z0-9_-]{43}$/.test(url.hash)) throw mailFailure();
+  return submit(settings, recipient, "Deine Einladung zum Investalo Cockpit", [
+    "Du wurdest zum Investalo Cockpit eingeladen.", "",
+    "Lege dein Passwort ueber diesen persoenlichen Link fest:", url.href, "",
+    "Der Link ist 48 Stunden gueltig und kann einmal verwendet werden.", "",
+  ]);
+}
+
+export async function sendWelcomeMail(settings: MailSettings, recipient: string, origin: string) {
+  const url = new URL("/", origin);
+  if (url.protocol !== "https:" || url.username || url.password) throw mailFailure();
+  return submit(settings, recipient, "Willkommen im Investalo Cockpit", [
+    "Deine Einladung wurde angenommen und dein Passwort wurde gespeichert.", "",
+    "Melde dich mit dieser E-Mail-Adresse und deinem Passwort an:", url.href, "",
+    "Bei der ersten Anmeldung richtest du deinen zweiten Faktor ein.", "",
+  ]);
+}

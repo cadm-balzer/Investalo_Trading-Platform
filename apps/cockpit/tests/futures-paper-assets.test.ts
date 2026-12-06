@@ -124,6 +124,7 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     "@/lib/contracts": { parseOverview: (v: unknown) => v },
     "@/lib/backtest-contracts": {},
     "./icons": { Icon: () => null, Brand: () => null },
+    "./logout-button": { LogoutButton: () => null },
     "./login": {}, "./backtest-form": {}, "./backtest-result": {},
     "./paper-status": {}, "./futures-paper-settings": {}, "./futures-recovery": {},
     "./demo-account": { DemoAccountPanel: () => null },
