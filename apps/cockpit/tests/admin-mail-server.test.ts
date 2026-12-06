@@ -37,6 +37,7 @@ async function fixture(t: test.TestContext) {
     "./admin-mail-state.ts":{mailFailure:()=>new Error("ADMIN_MAIL_UNAVAILABLE")},
     "./admin-mail-authority.ts":{loadMailAuthority:async()=>({authority,digest:"fixture",key:randomBytes(32)}),mailStore:()=>store},
     "./admin-smtp.ts":{sendEmailCode:async()=>{throw new Error("Unexpected SMTP");}},
+    "./user-management-server.ts":{userManagementEnabled:()=>false},
   };
   const code=ts.transpileModule(readFileSync(new URL("../src/lib/admin-mail-server.ts",import.meta.url),"utf8"),
     {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;

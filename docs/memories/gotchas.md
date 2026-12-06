@@ -1,5 +1,11 @@
 # Technische Fallstricke
 
+- Authelia kann neue Identitäten in einer atomar ersetzten JSON-Datei
+  nachladen. Den umgebenden Ordner einbinden, damit der Dienst neue Inodes
+  sieht. OIDC-Bindung erst nach MFA mit `iss` und `sub` speichern.
+  Der bestehende Cockpit-Mailversand und der Authelia-Notifier haben getrennte
+  Konfigurationen. [Benutzerverwaltung](../user-management.md).
+
 - Interne gewichtete Positionsdurchschnitte können nach exakten nativen
   Teilkäufen mehr Nachkommastellen als HTTP-Eingabezahlen enthalten.
   Nicht den nativen Wirevalidator auf interne Eigenpositionsbelege

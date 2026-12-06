@@ -32,6 +32,7 @@ from .futures_paper_recovery import RecoveryBody, read_recovery, write_recovery
 from investalo_trading.futures_paper_status import FuturesAssetReader
 from .research_result import publish_result
 from .research_spec import public_source, specification
+from .user_management import create_user_management_router
 
 
 class BacktestRequest(BaseModel):
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
     application.include_router(create_demo_credential_action_router(application.state.settings))
     application.include_router(create_demo_trading_passkey_authorization_router(application.state.settings))
     application.include_router(create_demo_trading_credential_action_router(application.state.settings))
+    application.include_router(create_user_management_router(application.state.settings))
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
@@ -136,6 +138,10 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
                     (SCHEMA_VERSION,),
                 ).fetchone()
                 if not present:
+                    return JSONResponse({"status": "unavailable"}, status_code=503)
+                if configuration.invitation_directory and not connection.execute(
+                    "SELECT 1 FROM platform.schema_migrations WHERE version='021_user_management'"
+                ).fetchone():
                     return JSONResponse({"status": "unavailable"}, status_code=503)
         except (psycopg.Error, HTTPException):
             return JSONResponse({"status": "unavailable"}, status_code=503)
