@@ -1,5 +1,11 @@
 # Technische Fallstricke
 
+- Authelia kann neue Identitäten in einer atomar ersetzten JSON-Datei
+  nachladen. Den umgebenden Ordner einbinden, damit der Dienst neue Inodes
+  sieht. OIDC-Bindung erst nach MFA mit `iss` und `sub` speichern.
+  Der bestehende Cockpit-Mailversand und der Authelia-Notifier haben getrennte
+  Konfigurationen. [Benutzerverwaltung](../user-management.md).
+
 - Native Positionsdurchschnitte können über mehrere Teilfüllungen mehr
   als eine berichtete Dezimalstelle vom exakten Quote-VWAP abweichen.
   LINK-Kauf3 verursachte nur0,000000000432USDT Gesamtabweichung, blieb

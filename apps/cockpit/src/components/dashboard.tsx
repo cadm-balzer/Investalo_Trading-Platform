@@ -18,9 +18,11 @@ import { BitgetDemoAccessPanel } from "./bitget-demo-access";
 import { parseFuturesAssets, type FuturesAssets } from "@/lib/futures-paper-assets-contracts";
 import { adminMailAvailable } from "@/lib/admin-mail-server";
 import { DemoAccountPanel } from "./demo-account";
+import { adminAccess, userManagementEnabled } from "@/lib/user-management-server";
 
-type Section = "overview" | "portfolio" | "journal" | "backtest" | "shield";
-const navigation: { label: string; href: string; section: Section }[] = [
+type DashboardSection = "overview" | "portfolio" | "journal" | "backtest" | "shield";
+type Section = DashboardSection | "admin" | "users";
+const navigation: { label: string; href: string; section: DashboardSection }[] = [
   { label: "Übersicht", href: "/", section: "overview" },
   { label: "Portfolio", href: "/portfolio", section: "portfolio" },
   { label: "Tradingjournal", href: "/journal", section: "journal" },
@@ -33,6 +35,8 @@ const titles: Record<Section, [string, string]> = {
   journal: ["Jede Entscheidung zählt.", "Dein nachvollziehbares Protokoll aus tatsächlichen Paperereignissen."],
   backtest: ["Erst prüfen. Dann handeln.", "Strategien mit Daten und Nettokosten bewerten, bevor echtes Kapital ins Spiel kommt."],
   shield: ["Kontrolle beginnt mit Sicherheit.", "Geschützte Anmeldung und klare Grenzen für dein Cockpit."],
+  admin: ["Admin Settings", "Verwalte den Zugang zum Cockpit."],
+  users: ["Benutzerverwaltung", "Lade Nutzer ein und verwalte ihre Gruppen."],
 };
 function money(value: string | undefined, currency: string): string {
   if (value === undefined || !Number.isFinite(Number(value))) return "—";
@@ -65,16 +69,30 @@ function Positions({ data }: { data: Overview }) {
   if (!data.positions.length) return <Empty title="Keine offenen Positionen">Aktuell hat dieses Paperportfolio keine offenen Positionen. Die manuelle Reserve wird erst nach fünf regulären Einstiegen angeboten.</Empty>;
   return <div className="table-scroll"><table><thead><tr><th>Asset</th><th>Menge</th><th>Ø Einstieg</th><th>Stufe</th></tr></thead><tbody>{data.positions.map((p) => <tr key={`${p.account_id}:${p.symbol}`}><td><strong>{p.symbol}</strong></td><td>{p.quantity}</td><td>{p.average_price}</td><td>{p.stage ?? "—"}</td></tr>)}</tbody></table></div>;
 }
-export function Shell({ session, section, children, connected }: { session: Session; section: Section; children: React.ReactNode; connected: boolean }) {
+type ShellProps = { session: Session; section: Section; children: React.ReactNode; connected: boolean };
+
+export function Shell(props: ShellProps) {
+  return userManagementEnabled() ? <GroupShell {...props} /> : <ShellFrame {...props} showAdmin={false} />;
+}
+
+async function GroupShell(props: ShellProps) {
+  return <ShellFrame {...props} showAdmin={await adminAccess(props.session)} />;
+}
+
+function ShellFrame({ session, section, children, connected, showAdmin }: ShellProps & { showAdmin: boolean }) {
+  const links: { label: string; href: string; section: Section }[] = showAdmin ? [...navigation,
+    { label: "Admin Settings", href: "/admin/settings", section: "admin" },
+    { label: "Benutzerverwaltung", href: "/admin/settings/users", section: "users" },
+  ] : navigation;
   return <div className="app-shell">
-    <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span><nav aria-label="Hauptnavigation">{navigation.map((n) => <Link key={n.href} href={n.href} className={`nav-link ${n.section === section ? "active" : ""}`} aria-current={n.section === section ? "page" : undefined}><Icon name={n.section} /><span>{n.label}</span>{n.section === section && <span className="nav-active-dot" />}</Link>)}</nav><div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Lokale Entwicklung</strong><p>Paper Trading.<br />Echtgeld gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><form action="/api/auth/logout" method="post"><input name="csrf" type="hidden" value={session.csrf} /><button title="Cockpitsitzung beenden" aria-label="Abmelden" className="icon-button"><Icon name="exit" /></button></form></div></div></aside>
-    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{navigation.find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><span className="badge paper">PAPER MODUS</span><form className="mobile-logout" action="/api/auth/logout" method="post"><input name="csrf" type="hidden" value={session.csrf} /><button aria-label="Abmelden" className="icon-button"><Icon name="exit" /></button></form></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Virtuelles Kapital · Echtgeldhandel gesperrt</span><span>Zeiten: Europe/Berlin</span></footer></main></div>
+    <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span><nav aria-label="Hauptnavigation">{links.map((n) => <Link key={n.href} href={n.href} className={`nav-link${n.section === "users" ? " admin-child" : ""}${n.section === section ? " active" : ""}`} aria-current={n.section === section ? "page" : undefined}>{n.section !== "users" && <Icon name={n.section === "admin" ? "shield" : n.section} />}<span>{n.label}</span>{n.section === section && <span className="nav-active-dot" />}</Link>)}</nav><div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Lokale Entwicklung</strong><p>Paper Trading.<br />Echtgeld gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><form action="/api/auth/logout" method="post"><input name="csrf" type="hidden" value={session.csrf} /><button title="Cockpitsitzung beenden" aria-label="Abmelden" className="icon-button"><Icon name="exit" /></button></form></div></div></aside>
+    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{links.find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><span className="badge paper">PAPER MODUS</span><form className="mobile-logout" action="/api/auth/logout" method="post"><input name="csrf" type="hidden" value={session.csrf} /><button aria-label="Abmelden" className="icon-button"><Icon name="exit" /></button></form></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Virtuelles Kapital · Echtgeldhandel gesperrt</span><span>Zeiten: Europe/Berlin</span></footer></main></div>
   </div>;
 }
-export async function DashboardPage({ section }: { section: Section }) {
+export async function DashboardPage({ section }: { section: DashboardSection }) {
   const session = await getSession();
   if (!session) return <Login />;
-  const administration = section === "shield" && await adminMailAvailable(session);
+  const administration = section === "shield" && !userManagementEnabled() && await adminMailAvailable(session);
   let data: Overview | null = null;
   let datasets: Dataset[] | null = null;
   let paper: PaperStatus | null = null;
