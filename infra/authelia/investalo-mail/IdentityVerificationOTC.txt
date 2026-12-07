@@ -1,0 +1,14 @@
+Investalo Cockpit
+Bestätige deine E-Mail-Adresse
+
+Hallo {{ .DisplayName }},
+
+Gib diesen einmaligen Code im geöffneten Investalo-Anmeldeportal ein. Verwende denselben Browser, in dem du die Registrierung begonnen hast.
+
+{{ .OneTimeCode }}
+
+Wenn du gerade deinen zweiten Faktor einrichtest, scanne danach den QR-Code mit deiner Authenticator-App und schließe die Einrichtung ab. Wechsle zurück zur Investalo-Anleitung und starte die Anmeldung im Cockpit neu.
+
+Teile den Code mit niemandem. Wenn du den Code nicht angefordert hast, widerrufe ihn und wende dich an die Person, die dich eingeladen hat.
+
+{{ .RevocationLinkURL }}

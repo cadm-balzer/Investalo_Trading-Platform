@@ -1,0 +1,13 @@
+Investalo Cockpit
+Hinweis zur Sicherheit deines Kontos
+
+Hallo {{ .DisplayName }},
+
+Aktivität für dein Investalo-Konto
+
+{{ .Title }}
+{{ .BodyPrefix }} {{ .BodyEvent }} {{ .BodySuffix }}
+{{ range $key, $value := .Details }}
+{{ $key }}: {{ $value }}{{ end }}
+
+Wenn du diese Änderung nicht veranlasst hast, wende dich an die Person, die dich eingeladen hat.

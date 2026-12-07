@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bestätige deine Sicherheitsanfrage</title></head>
+<body style="margin:0;padding:24px;background:#f5f8fa;color:#153348;font:16px/1.55 Arial,sans-serif">
+  <div style="max-width:560px;margin:0 auto;background:white;border-radius:14px;overflow:hidden">
+    <div style="padding:16px 24px;background:#0c1e2d;color:#62ddca;font-weight:bold">Investalo Cockpit</div>
+    <div style="padding:16px 24px 24px">
+      <h1 style="font-size:22px;line-height:1.3">Bestätige deine Sicherheitsanfrage</h1>
+      <p>Hallo {{ .DisplayName }},</p>
+      <p>Öffne den persönlichen Bestätigungslink im selben Browser, in dem du die Anfrage für dein Investalo-Konto gestartet hast.</p>
+      <p><a href="{{ .LinkURL }}">Sicherheitsanfrage bestätigen</a></p>
+      <p>Wenn du deinen zweiten Faktor einrichtest, folge den Schritten im Anmeldeportal. Kehre anschließend zur Investalo-Anleitung zurück und starte die Anmeldung im Cockpit neu.</p>
+      <p>Teile den Link mit niemandem. Falls die Anfrage nicht von dir stammt, <a href="{{ .RevocationLinkURL }}">widerrufe den Link</a> und wende dich an die Person, die dich eingeladen hat.</p>
+    </div>
+  </div>
+</body>
+</html>

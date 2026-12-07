@@ -62,7 +62,8 @@ test("actual TLS SMTP authenticates once and acknowledges DATA without logging p
   assert.equal(received.filter(line=>line.startsWith("AUTH PLAIN")).length,1);
   assert.ok(received.includes("RCPT TO:<invited@fixture.invalid>"));
   assert.ok(received.includes("Subject: Willkommen im Investalo Cockpit"));
-  assert.ok(received.includes("https://cockpit.fixture.invalid/"));
+  assert.ok(received.includes("https://cockpit.fixture.invalid/einrichtung"));
+  assert.ok(received.some(line => line.includes("starte die Anmeldung im Cockpit neu")));
   assert.ok(!received.includes(link));
 });
 

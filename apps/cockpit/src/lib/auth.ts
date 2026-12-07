@@ -48,11 +48,14 @@ export async function finishLogin(state: string, code: string, binding: string):
   const previous = (await cookies()).get(SESSION_COOKIE)?.value;
   if (previous) await sessionStore(config).delete(previous);
   const id = randomToken();
+  // The short-lived ID token is validated at exchange. The private Cockpit
+  // session is then bounded by the original MFA authentication time.
+  const expiresAt = process.env.COCKPIT_USER_MANAGEMENT === "1" ? identity.authTime + 3600 : identity.expiresAt;
   await sessionStore(config).put<Session>(id, {
     ...principal, tenantId: membership.tenant_id, tenantName: membership.tenant_name,
-    authEpoch: me.user.auth_epoch, displayName: identity.name, expiresAt: identity.expiresAt, csrf: randomToken(),
+    authEpoch: me.user.auth_epoch, displayName: identity.name, expiresAt, csrf: randomToken(),
   });
-  return { id, expiresAt: identity.expiresAt };
+  return { id, expiresAt };
 }
 
 export async function getSession(): Promise<Session | null> {

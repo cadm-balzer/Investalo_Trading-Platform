@@ -22,6 +22,8 @@ services:
   authelia:
     environment:
       AUTHELIA_NOTIFIER_SMTP_PASSWORD_FILE: /run/secrets/authelia_mfa_smtp_password
+      AUTHELIA_NOTIFIER_SMTP_SUBJECT: "[Investalo Cockpit] {title}"
+      AUTHELIA_NOTIFIER_TEMPLATE_PATH: /config/investalo-mail
       AUTHELIA_AUTHENTICATION_BACKEND_FILE_SEARCH_EMAIL: "true"
     volumes:
       - type: bind
@@ -33,6 +35,12 @@ services:
       - type: bind
         source: ./local/user-management/identities
         target: /config/invited-identities
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./authelia/investalo-mail
+        target: /config/investalo-mail
         read_only: true
         bind:
           create_host_path: false

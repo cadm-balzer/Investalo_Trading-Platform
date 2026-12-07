@@ -14,13 +14,40 @@ const username = "invite-" + "a".repeat(32);
 const inviteToken = security.randomToken();
 const email = "member@example.invalid";
 
-function load(t: test.TestContext) {
+test("remembered consent applies to Cockpit login while credential reauthentication keeps its prompt", async t => {
+  enableUserManagement(t);
+  const dependencies: Record<string, unknown> = {
+    "server-only": {}, jose: {}, "./security.ts": security, "./id-token.ts": {},
+  };
+  const code = ts.transpileModule(readFileSync(new URL("../src/lib/oidc.ts", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {} as typeof import("../src/lib/oidc.ts");
+  new Function("require", "exports", code)((name: string) => dependencies[name], exports);
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys`,
+  }));
+  const config = { origin, issuer, clientId: "cockpit", clientSecret: "", sessionSecret: "", internalSecret: "", apiBase: "", stateDir: "" };
+  const attempt = { startedAt: 1, nonce: "nonce", verifier: "verifier" };
+  const login = new URL(await exports.authorizationUrl(config, attempt, "state", "/api/auth/callback")).searchParams;
+  assert.equal(login.get("max_age"), "1");
+  assert.equal(login.has("prompt"), false);
+  assert.equal(JSON.parse(login.get("claims")!).id_token.preferred_username.essential, true);
+  const credentials = new URL(await exports.authorizationUrl(config, attempt, "state", "/api/credentials/callback")).searchParams;
+  assert.equal(credentials.get("prompt"), "login");
+  assert.equal(credentials.has("max_age"), false);
+});
+
+function enableUserManagement(t: test.TestContext) {
   const previous = process.env.COCKPIT_USER_MANAGEMENT;
   process.env.COCKPIT_USER_MANAGEMENT = "1";
   t.after(() => {
     if (previous === undefined) delete process.env.COCKPIT_USER_MANAGEMENT;
     else process.env.COCKPIT_USER_MANAGEMENT = previous;
   });
+}
+
+function load(t: test.TestContext) {
+  enableUserManagement(t);
   const session = { issuer, subject: "opaque-admin", tenantId: "00000000-0000-0000-0000-000000000001", authEpoch: 0,
     oidcAuthTime: Math.floor(Date.now() / 1000), expiresAt: Math.floor(Date.now() / 1000) + 120, csrf: security.randomToken() };
   const calls: { principal: unknown; path: string; options: { method: string; body: string } }[] = [];

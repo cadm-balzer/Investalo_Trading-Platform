@@ -5,8 +5,13 @@ Admin gibt Name, E-Mail-Adresse und Gruppe an. Das Cockpit sendet eine
 Einladungsmail mit einem einmalig nutzbaren Link, der 48 Stunden gilt. Der
 Admin kann den Link zusätzlich kopieren. Nach dem Speichern des Passworts erhält
 die eingeladene Person eine Begrüßungsmail. Sie meldet sich per E-Mail-Adresse
-an und richtet bei Authelia den zweiten Faktor ein. Die interne Konto-ID bleibt
-auch bei bestehenden Konten gültig. Erst der bestätigte OIDC-Login legt den Cockpitzugang und den eigenen
+an. Die Seite nach dem Speichern und die Begrüßungsmail verweisen auf die
+Einrichtung des zweiten Faktors. Die Anleitung unter `/einrichtung` bleibt
+auch nach dem Schließen des Einladungslinks verfügbar. Im Anmeldeportal
+bestätigt der Nutzer die Registrierung per Investalo-Sicherheitsmail, scannt den
+QR-Code in seiner Authenticator-App und startet anschließend eine neue
+Cockpit-Anmeldung. Die interne Konto-ID bleibt auch bei bestehenden Konten
+gültig. Erst der bestätigte OIDC-Login legt den Cockpitzugang und den eigenen
 Mandanten an. Offene Einladungen lassen sich widerrufen. Gruppen lassen sich
 nachträglich wechseln. Der letzte aktive Admin kann seine Gruppe nicht verlassen.
 
@@ -14,6 +19,12 @@ Pro E-Mail-Adresse ist ein Konto oder eine offene Einladung möglich.
 Das Cockpit zeigt an, wenn der Mailserver die Übergabe einer Nachricht nicht
 bestätigt. Bei einer Einladung bleibt die Kopierfunktion verfügbar. Das
 bereits gespeicherte Passwort gilt auch dann.
+
+Authelia und Cockpit begrenzen die Sitzung auf eine Stunde ab der Anmeldung.
+Beim ersten Cockpit-Login kann der Nutzer **Einwilligung merken** auswählen.
+Authelia speichert die Zustimmung für dieselben Berechtigungen für zehn Jahre
+oder bis zum Widerruf. Änderungen an den angefragten Berechtigungen können eine
+neue Zustimmung erfordern.
 
 | Gruppe | Cockpit | Admin Settings und Benutzerverwaltung |
 | --- | --- | --- |
@@ -67,6 +78,12 @@ und [OIDC-Claims](https://www.authelia.com/integration/openid-connect/openid-con
    Browserprofilen annehmen. Einladung, Begrüßungsmail, E-Mail-Login, MFA und
    Abmeldung jeweils im Browser prüfen.
    Mit dem Member die Admin-Links und den Zugriff über direkte URLs prüfen.
+
+Für ein Upgrade einer laufenden Benutzerverwaltung die vorhandene `authelia.yml`
+privat sichern und das Vorbereitungsskript mit den vorhandenen SMTP-Parametern
+und `--prepare-onboarding` ausführen. Die neue Compose-Datei bindet die
+Investalo-Mailvorlagen lesend ein. Authelia vorab mit der neuen Konfiguration
+validieren und für dieses Upgrade nur Authelia und Cockpit erneuern.
 
 Die Registrierung ist bis zum Overlay deaktiviert. Nach der ersten Einladung
 gehören sowohl die neue IdP-Datei als auch PostgreSQL und Authelias Identitätsdaten
