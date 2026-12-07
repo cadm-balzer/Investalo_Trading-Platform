@@ -45,8 +45,9 @@ keine Duplikate. `--tenant-id <UUID>` bindet eine weitere ausdrücklich eingelad
 Identität an einen bestehenden Tenant; Name und bestehende Rolle müssen passen.
 Der Befehl erzeugt weder Kontostände noch Broker-Verbindungen.
 
-Öffentlich minimale Liveness/Readiness unter `/health/live` und `/health/ready`,
-sowie bestätigte Paper-Regeln unter `/v1/trading-config`.
+Öffentlich minimale Liveness/Readiness unter `/health/live` und `/health/ready`.
+Die Brokerübersicht blendet Paperkonten mit ihren Positionen und Journaleinträgen
+aus. `/v1/trading-config` ist Teil der historischen Paper-Testkonfiguration.
 Authentifizierte Endpunkte sind `/v1/me`, `/v1/overview`, `/v1/datasets`,
 `/v1/jobs`, `/v1/jobs/{UUID}` und
 `POST /v1/backtests` mit `Idempotency-Key: <UUID>`. Backtests erlauben

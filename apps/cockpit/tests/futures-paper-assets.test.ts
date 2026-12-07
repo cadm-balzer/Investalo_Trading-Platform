@@ -110,7 +110,13 @@ test("unavailable runtime differs from flat basket; stage6 and stale state stay 
 test("dashboard reads asset status only behind opt-in and binds parser to current tenant", async () => {
   let calls = 0, overviewUnavailable = false;
   const session = { tenantId: tenant, csrf: "csrf", displayName: "Tester", tenantName: "Eigenes Konto", expiresAt: 2e9 };
-  const empty = { mode: "paper", live_enabled: false, tenant_id: tenant, accounts: [], positions: [], journal: [], jobs: [] };
+  const overview = { mode: "paper", live_enabled: false, tenant_id: tenant, jobs: [],
+    accounts: [{ id: "paper", mode: "paper", name: "Paper archive", currency: "USDT" },
+      { id: "demo", mode: "mt5_demo", name: "Broker test", currency: "USD" }],
+    positions: [{ account_id: "paper", symbol: "PAPER-ASSET" }, { account_id: "demo", symbol: "DEMO-ASSET" }],
+    journal: [{ id: "archived", account_id: "paper", message: "Archived event" },
+      { id: "broker", account_id: "demo", message: "Broker event" }],
+  };
   const dashboard = load("../src/components/dashboard.tsx", {
     "@/lib/admin-mail-server": { adminMailAvailable: async () => false },
     "@/lib/user-management-server": { userManagementEnabled: () => false, adminAccess: async () => false },
@@ -119,7 +125,7 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     "@/lib/backend": { BackendError: class extends Error {}, apiRequest: async (_s: unknown, path: string) => {
       if (path === "/v1/futures-paper-assets") { calls++; return data(); }
       if (overviewUnavailable) throw new Error("Overview unavailable");
-      return empty;
+      return overview;
     } },
     "@/lib/contracts": { parseOverview: (v: unknown) => v },
     "@/lib/backtest-contracts": {},
@@ -136,10 +142,19 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     "@/lib/futures-paper-settings-contracts": {}, "@/lib/paper-status-contracts": {}, "@/lib/futures-recovery-contracts": {},
   });
   const previous = process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW;
+  const previousStatus = process.env.COCKPIT_PAPER_STATUS_PREVIEW;
   try {
     delete process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW;
+    delete process.env.COCKPIT_PAPER_STATUS_PREVIEW;
     const disabled = renderToStaticMarkup(await dashboard.DashboardPage({ section: "overview" }));
     assert.doesNotMatch(disabled, /Handelsassets/);
+    assert.match(disabled, /Broker event/);
+    assert.doesNotMatch(disabled, /PAPER MODUS|Archived event/);
+    const portfolio = renderToStaticMarkup(await dashboard.DashboardPage({ section: "portfolio" }));
+    assert.match(portfolio, /Broker test/);
+    assert.match(portfolio, /DEMO-ASSET/);
+    assert.match(portfolio, /Echtgeldhandel/);
+    assert.doesNotMatch(portfolio, /Paper archive|PAPER-ASSET|PAPER MODUS/);
     assert.equal(calls, 0);
     process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW = "1";
     const enabled = renderToStaticMarkup(await dashboard.DashboardPage({ section: "overview" }));
@@ -155,5 +170,7 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
   } finally {
     if (previous === undefined) delete process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW;
     else process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW = previous;
+    if (previousStatus === undefined) delete process.env.COCKPIT_PAPER_STATUS_PREVIEW;
+    else process.env.COCKPIT_PAPER_STATUS_PREVIEW = previousStatus;
   }
 });

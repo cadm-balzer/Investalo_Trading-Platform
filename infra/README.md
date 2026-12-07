@@ -70,7 +70,15 @@ Fundingbeobachtungen getrennt vom unvollständigen Forschungsfenster.
 Der Fixturehelper mountet nur CLI/Protokoll zusätzlich readonly; keine neue
 Serviceaktivierung. [Vertrag](../docs/futures-funding-availability.md).
 
-IP-054 aktiviert die lesende Paperanzeige über das zusätzliche `compose.paper-preview.yaml`, stets zusammen mit dem Public-Preview-Overlay. Eigene normale Paperidentität; beide DBs012, sensitive Aktionsrouten weiter aus. Nur API/Cockpit aktualisiert. [Bedienung/Rückfall](../docs/paper-preview-integration.md).
+Beim Wechsel auf die Brokerübersicht `compose.paper-preview.yaml` und die
+zugehörige `paper_preview.env` aus der öffentlichen Compose-Kette entfernen.
+Die übrigen Overlays in der bestehenden Reihenfolge übernehmen und API sowie
+Cockpit mit den geprüften Images aktualisieren. Zuerst das Cockpit und danach
+die API erneuern. Bei einem Rückfall die API zuerst zurücksetzen.
+Vorab im gerenderten Compose prüfen, dass `API_PAPER_STATUS_PREVIEW`,
+`COCKPIT_PAPER_STATUS_PREVIEW` und die Futures-Paper-/Recovery-Opt-ins
+deaktiviert sind. Die alten Overlays und Daten dienen isolierten Prüfläufen.
+[Historische Abnahme](../docs/paper-preview-integration.md).
 
 Aktueller Researchstand IP-046: reale BTC/ETH-H4-Fenster2022-08-01–2025-08-01
 mit jeweils6.576 Kerzen sind für das bestehende Cockpit verfügbar. Separate

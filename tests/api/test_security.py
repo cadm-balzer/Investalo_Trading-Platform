@@ -24,16 +24,15 @@ def test_no_identity_headers_can_authenticate():
         assert response.headers["cache-control"] == "no-store"
 
 
-def test_public_information_is_paper_only():
+def test_product_hides_paper_config_and_has_no_live_order_route():
     client = TestClient(create_app(Settings()))
     assert client.get("/health/live").json() == {"status": "ok"}
     assert client.get("/health/ready").status_code == 503
-    configuration = client.get("/v1/trading-config").json()
-    assert configuration["mode"] == "paper"
-    assert configuration["live_enabled"] is False
-    assert configuration["assets"] == ["BTC/USDT", "ETH/USDT"]
+    assert client.get("/v1/trading-config").status_code == 404
     assert client.post("/v1/orders/live").status_code == 404
     assert client.get("/docs").status_code == 404
+    legacy = TestClient(create_app(Settings(paper_status_preview=True)))
+    assert legacy.get("/v1/trading-config").json()["simulation_only"] is True
 
 
 def test_valid_assertion_keeps_opaque_subject(settings):

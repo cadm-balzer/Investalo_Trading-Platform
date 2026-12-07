@@ -517,7 +517,7 @@ Keine festen Termine ohne Umfangs- und Kapazitätsentscheidung.
 | P1 Fundament | Gepinnte Laufzeiten, private Entwicklungsumgebung, Auth/Tenants, DB | Reproduzierbarer Start; Isolationstests; keine Secrets im Repository; keine ausführenden Echtgeldrechte |
 | P2 Daten und Tradingkern | Crypto Basket und XAUUSD Trend/Pullback, Historienimport, Risiko-/Kostenmodelle | Datenqualität; deterministische Regeln; konsistente Budget-/Lotrechnung |
 | P3 Backtest und Cockpit | Konto-/Portfoliosicht, Journal, Backtestworkflow und Charts | End-to-End-Backtest mit immutable Ergebnis, Provenienz und negativen Risikofällen |
-| P4 Paper/Demo | Bitget und MT5, Dispatch, Reconciliation und Schutz | Beide Adapter mit Crash/Timeout/Teilfill/Replay geprüft; Paperkriterien vorher festgelegt |
+| P4 Broker-Demo | Bitget und MT5, Dispatch, Reconciliation und Schutz | Beide Adapter mit Crash, Timeout, Teilfill und Replay geprüft |
 | P5 Begrenzter Livepilot | Separat freigegebenes Konto/Strategie/Budget | Nettonachweis, Limits, Backuprestore, Alarmierung und ausdrückliche Produktions-/Livefreigabe |
 | P6 Stabilisierung | Breiter validierte Assets/Strategien und Portfoliorisiko | Pro neuer Variante Netto-/Stressnachweis, gleiche Risikoverträge und geprüfte Kontoregeln |
 | P7 Information und KI | News/Makro/Kalender, Signalprüfung, Researchpromotion | Lizenz-/Quotenfreigabe; messbarer Zusatznutzen; keine AI-Risikoerhöhung |
@@ -550,17 +550,17 @@ Aktueller Schwerpunkt nach Nutzeranweisung2026-11-08: Trading und Backtesting.
 IP-046 liefert drei Jahre BTC/ETH-Forschungsdaten und reserviert ein weiteres
 Jahr außerhalb des schon ausgewerteten90-Tage-Demos. Der vorhandene Cockpit-/
 Workerablauf berechnet die längere Forschung; wirtschaftliche Holdoutabnahme
-und Kostenkalibrierung bleiben IP-013. Danach folgt IP-047: persistente
-Paperausführung, Risikoprüfung und Journal mit dem bestehenden Kern. Private
-Brokerkeys sind dafür keine Voraussetzung. Weitere Credentialaktivierung
-wird zurückgestellt; Echtgeld bleibt nach P4/P5 separat freizugeben.
+und Kostenkalibrierung bleiben IP-013. IP-047 nutzte den Strategiekern für
+persistente Paperausführung, Risikoprüfung und Journal. Seit 07.12.2026
+erfolgt die Betriebsabnahme mit Broker-Demokonten. Echtgeld wird nach
+P4/P5 separat freigegeben.
 [Mehrjahresprotokoll](long-history-backtests.md).
 
-## Meilenstein M1: privates Cockpit mit Backtests und Paper
+## Meilenstein M1: privates Cockpit mit Backtests und Broker-Demo
 
 Enthält: MFA-Anmeldung nach ausgewähltem Identitykonzept, Tenant-/Kontobindung,
 Portfolio und offene Positionen mit Datenalter, Journal, eine Strategie je Brokerpfad,
-Backteststart/-abbruch und grafische Auswertung, Paperstatus und Riskanzeigen.
+Backteststart/-abbruch und grafische Auswertung, Demo-Kontostatus und Riskanzeigen.
 Bitget und MT5 gehören beide zum MVP: BTC/ETH Spot H4 und XAUUSD Trend/Pullback
 H1/M15 sind bestätigt, ebenso reguläre Crypto-Signale, Schutz und Risikoprofile.
 Q23/Q29/Q30 bestätigen manuellen Puffer mit Nutzerinformation und Schutzgates.
@@ -572,10 +572,10 @@ Abnahme:
 - Ein frischer Checkout kann mit dokumentiertem Lockstand privat gestartet werden.
 - Zwei Testmandanten können keine Daten, Jobs, Dateien oder Streams voneinander sehen.
 - Ein Backtest wird identisch reproduziert; Kosten-/Fillannahmen sind sichtbar.
-- Paper verarbeitet doppelte Zustellung und unklare Ausführung ohne Blind-Resend.
+- Der Demo-Adapter gleicht doppelte Zustellung und unklare Ausführung mit dem Broker ab.
 - Budget-, Drawdown- und Datenfrischeverletzungen sperren neue Exposition.
 - Kontostände, Cashflows und PnL werden nachvollziehbar getrennt.
-- Manueller Paperpuffer mit Vorschau/Bestätigung durchläuft dieselben Risiko-
+- Der manuelle Puffer im Broker-Demo mit Vorschau/Bestätigung durchläuft dieselben Risiko-
   und Ausführungsgrenzen; Benachrichtigungen lösen keine Orders aus.
 - Q27: externe/offline verschlüsselte Sicherung, getrennte Schlüssel,
   RPO 24 Stunden/RTO vier Stunden im Restoretest nachgewiesen.
@@ -585,6 +585,11 @@ Wenn Free-Quoten oder Hostkapazität nicht ausreichen, wird Umfang/Rechenfenster
 angepasst und die Lücke als Entscheidung sichtbar gemacht.
 
 ## Gate vor Live
+
+Demo- und Echtgeldkonten benötigen getrennte Zugangsdaten, Freigaben und
+Orderjournale. Für den ersten Echtgeldadapter sind eine lesende Kontoabnahme,
+kontenbezogene Handelsgrenzen, ein Widerrufspfad und ein nachgewiesener
+Brokerabgleich nach Neustart erforderlich.
 
 Wirtschaftliche Schwellen und Mindeststichprobe vor Optimierung definieren.
 Ausreichende Out-of-Sample-/Stressnachweise, kleine freigegebene Kapitalgrenze,

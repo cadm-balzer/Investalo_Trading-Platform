@@ -66,6 +66,16 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 
 # Arbeitsstand und ergänzende Dokumentation
 
+07.12.2026: PR 141 (`b56b957`) ist ausgerollt. Das Investalo-Logo wurde
+über öffentliches HTTPS geprüft. Nur der Cockpit-Container wurde erneuert.
+Der laufende Demo-Worker meldet weiterhin `running`.
+
+07.12.2026: Handelsmodi im Cockpit sind Demo und Echtgeld. Paper Trading
+entfällt aus dem regulären Betrieb. Historische Paper-Daten und die
+isolierten Prüfläufe bleiben für Regressionen verfügbar. Backtests bleiben
+Teil des Cockpits. Echtgeld benötigt weiterhin die separate Kontofreigabe
+und Betriebsabnahme gemäß [Roadmap](roadmap.md#gate-vor-live).
+
 05.12.2026: PR136/main`d4ca92a` bestätigt. XRP-Nachkauf ist tatsächlich
 verbucht:1641/Stufe2. Erneute fehlende LINK-Felder stammen vom dritten
 Kauf120LINK mit mehreren Teilfüllungen: native Positionsrundung liegt

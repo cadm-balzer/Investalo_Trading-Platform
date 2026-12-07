@@ -46,8 +46,9 @@ test("ID token validates real RSA signature, audience, issuer, nonce and MFA", a
   await assert.rejects(verifyIdentityToken(earlierAuthentication, publicKey, "https://auth.test", "cockpit", "bound-nonce", now), /AUTH_TIME_REJECTED/);
 });
 test("overview cannot publish another tenant, malformed arrays or real-money mode", () => {
-  const safe = { mode: "paper", live_enabled: false, tenant_id: "own", accounts: [], positions: [], journal: [], jobs: [] };
+  const safe = { mode: "broker", live_enabled: false, tenant_id: "own", accounts: [], positions: [], journal: [], jobs: [] };
   assert.equal(parseOverview(safe, "own").tenant_id, "own");
+  assert.equal(parseOverview({ ...safe, mode: "paper" }, "own").mode, "paper");
   for (const patch of [{ tenant_id: "other" }, { live_enabled: true }, { mode: "live" }, { accounts: null }, { positions: "bad" }, { journal: {} }]) {
     assert.throws(() => parseOverview({ ...safe, ...patch }, "own"));
   }

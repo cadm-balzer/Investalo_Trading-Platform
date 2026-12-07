@@ -31,7 +31,7 @@ def setup(tmp_path):
     bootstrap(operator, pilot, tenant, runtime.oidc_issuer)
     bootstrap(operator, pilot, tenant, runtime.oidc_issuer)
     with connect(operator) as db:
-        db.execute("INSERT INTO platform.accounts(tenant_id,name,broker,mode,currency) VALUES (%s,'Pilot only','bitget','paper','USDT')", (tenant,))
+        db.execute("INSERT INTO platform.accounts(tenant_id,name,broker,mode,currency) VALUES (%s,'Pilot only','mt5','mt5_demo','USDT')", (tenant,))
     tmp_path.chmod(0o2750)
     directory = tmp_path / "users.json"
     directory.write_text('{"users":{"pilot":{"password":"original","email":"pilot@example.invalid"}}}')

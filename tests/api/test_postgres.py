@@ -46,7 +46,7 @@ def database():
         )
         db.execute(
             "INSERT INTO platform.accounts(tenant_id,name,broker,mode,currency) "
-            "VALUES (%s,'Account A','bitget','paper','USDT'),(%s,'Account B','bitget','paper','USDT')",
+            "VALUES (%s,'Account A','mt5','mt5_demo','USDT'),(%s,'Account B','mt5','mt5_demo','USDT')",
             (tenant_a, tenant_b),
         )
     # Append-only test records remain in the isolated test database, no destructive cleanup.
@@ -166,33 +166,50 @@ def test_invitation_is_idempotent_and_never_silently_escalates(database):
         provision(runtime, **args)
 
 
-def test_overview_preserves_decimal_precision_and_removes_private_journal_payload(database):
+def test_overview_hides_paper_and_preserves_broker_precision_and_privacy(database):
     runtime, admin, tenant_a, _b, _ua, _ub, subject_a, _sb = database
     with connect(admin) as db:
         account = db.execute(
             "SELECT id FROM platform.accounts WHERE tenant_id=%s", (tenant_a,),
         ).fetchone()["id"]
+        paper = db.execute(
+            "INSERT INTO platform.accounts(tenant_id,name,broker,mode,currency) "
+            "VALUES (%s,'Paper archive','bitget','paper','USDT') RETURNING id",
+            (tenant_a,),
+        ).fetchone()["id"]
         db.execute(
             "INSERT INTO platform.positions(tenant_id,account_id,symbol,quantity,average_price,observed_at) "
-            "VALUES(%s,%s,'BTC/USDT',0.123456789012345678,12345.123456789012345678,now())",
-            (tenant_a, account),
+            "VALUES(%s,%s,'BTC/USDT',0.123456789012345678,12345.123456789012345678,now()),"
+            "(%s,%s,'ETH/USDT',1,2,now())",
+            (tenant_a, account, tenant_a, paper),
         )
         db.execute(
             "INSERT INTO platform.journal(tenant_id,account_id,event_type,payload) VALUES "
-            "(%s,%s,'paper_fill','{\"symbol\":\"BTC/USDT\",\"apikey\":\"private-do-not-display\"}')",
-            (tenant_a, account),
+            "(%s,%s,'risk_stop','{\"symbol\":\"BTC/USDT\",\"apikey\":\"private-do-not-display\"}'),"
+            "(%s,%s,'paper_fill','{\"symbol\":\"ETH/USDT\"}')",
+            (tenant_a, account, tenant_a, paper),
         )
-    response = TestClient(create_app(runtime)).get(
+    response = TestClient(create_app(replace(runtime, paper_status_preview=False))).get(
         "/v1/overview", headers=headers(runtime, subject_a, tenant_a, target="/v1/overview"),
     )
     assert response.status_code == 200
-    position = response.json()["positions"][0]
+    overview = response.json()
+    assert overview["mode"] == "broker"
+    assert [row["id"] for row in overview["accounts"]] == [str(account)]
+    position, = overview["positions"]
     assert position["quantity"] == "0.123456789012345678"
     assert position["average_price"] == "12345.123456789012345678"
     assert position["account_id"] == str(account)
-    assert response.json()["journal"][0]["symbol"] == "BTC/USDT"
+    entry, = overview["journal"]
+    assert entry["symbol"] == "BTC/USDT"
     assert "private-do-not-display" not in response.text
     assert "apikey" not in response.text
+    legacy = TestClient(create_app(replace(runtime, paper_status_preview=True))).get(
+        "/v1/overview", headers=headers(runtime, subject_a, tenant_a, target="/v1/overview"),
+    ).json()
+    assert legacy["mode"] == "paper"
+    assert {row["account_id"] for row in legacy["positions"]} == {str(account), str(paper)}
+    assert {row["account_id"] for row in legacy["journal"]} == {str(account), str(paper)}
 
 
 def test_dataset_selection_excludes_synthetic_defaults_holdout_and_other_tenants(database):
