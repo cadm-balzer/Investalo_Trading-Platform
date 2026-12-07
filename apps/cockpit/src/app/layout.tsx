@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Investalo Cockpit", template: "%s · Investalo" },
-  description: "Dein privates Cockpit für Portfolio, Paper Trading und überprüfbare Strategien.",
+  description: "Dein privates Cockpit für Brokerkonten, Tradingjournal und Backtests.",
   robots: { index: false, follow: false },
   icons: { icon: { url: "/investalo-logo.png", type: "image/png" } },
 };

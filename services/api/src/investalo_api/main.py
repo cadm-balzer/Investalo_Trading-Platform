@@ -149,6 +149,8 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
 
     @application.get("/v1/trading-config")
     def trading_config():
+        if not application.state.settings.paper_status_preview:
+            raise HTTPException(404, "Not found")
         return {
             "mode": "paper", "live_enabled": False,
             "assets": ["BTC/USDT", "ETH/USDT"], "timeframe": "4h", "leverage": "1",
@@ -178,18 +180,27 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
 
     @application.get("/v1/overview")
     def overview(identity: Identity):
-        with transaction(application.state.settings, identity) as (db, user):
+        configuration = application.state.settings
+        include_paper = configuration.paper_status_preview
+        with transaction(configuration, identity) as (db, user):
             accounts = db.execute(
                 "SELECT id,name,broker,mode,currency,status FROM platform.accounts "
-                "ORDER BY created_at,id LIMIT 50"
+                "WHERE (%s OR mode <> 'paper') ORDER BY created_at,id LIMIT 50",
+                (include_paper,),
             ).fetchall()
             positions = db.execute(
-                "SELECT account_id,symbol,quantity,average_price,observed_at "
-                "FROM platform.positions ORDER BY observed_at DESC LIMIT 100"
+                "SELECT p.account_id,p.symbol,p.quantity,p.average_price,p.observed_at "
+                "FROM platform.positions p JOIN platform.accounts a "
+                "ON a.tenant_id=p.tenant_id AND a.id=p.account_id "
+                "WHERE (%s OR a.mode <> 'paper') ORDER BY p.observed_at DESC LIMIT 100",
+                (include_paper,),
             ).fetchall()
             journal = db.execute(
-                "SELECT id,account_id,event_type,payload,created_at FROM platform.journal "
-                "ORDER BY created_at DESC,id LIMIT 50"
+                "SELECT j.id,j.account_id,j.event_type,j.payload,j.created_at "
+                "FROM platform.journal j JOIN platform.accounts a "
+                "ON a.tenant_id=j.tenant_id AND a.id=j.account_id "
+                "WHERE (%s OR a.mode <> 'paper') ORDER BY j.created_at DESC,j.id LIMIT 50",
+                (include_paper,),
             ).fetchall()
             jobs = db.execute(
                 "SELECT id,kind,status,payload,created_at,result_summary FROM platform.jobs "
@@ -197,7 +208,8 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
             ).fetchall()
             # Empty persistence stays empty; no invented balances or performance.
             return jsonable_encoder({
-                "mode": "paper", "live_enabled": False, "tenant_id": str(identity.tenant_id),
+                "mode": "paper" if include_paper else "broker",
+                "live_enabled": False, "tenant_id": str(identity.tenant_id),
                 "role": user["role"], "accounts": accounts, "positions": positions,
                 "journal": [_journal(row) for row in journal], "jobs": [_job(row) for row in jobs],
             }, custom_encoder={Decimal: str})
