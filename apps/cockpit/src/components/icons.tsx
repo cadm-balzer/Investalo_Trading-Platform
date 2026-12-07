@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 type IconName = "overview" | "portfolio" | "journal" | "backtest" | "shield" | "arrow" | "exit" | "globe";
 const paths: Record<IconName, string> = {
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -13,5 +15,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 export function Brand() {
-  return <span className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>investalo<span className="brand-dot">.</span></span>;
+  return <span className="brand">
+    <Image className="brand-logo" src="/investalo-logo.png" width={197} height={203} alt="" unoptimized />
+    investalo<span className="brand-dot">.</span>
+  </span>;
 }
