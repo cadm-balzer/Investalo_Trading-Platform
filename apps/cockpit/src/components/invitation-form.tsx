@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AccountSetupGuide } from "./account-setup-guide";
 
-export function InvitationForm() {
+export function InvitationForm({ issuer }: { issuer: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<{ email: string; mail: "submitted" | "unconfirmed" } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,17 +44,20 @@ export function InvitationForm() {
   }
 
   if (accepted) return <>
-    <p>Dein Passwort ist gespeichert. Melde dich mit <strong>{accepted.email}</strong> an und richte deinen zweiten Faktor ein.</p>
+    <p>Dein Passwort ist gespeichert.</p>
     {accepted.mail === "unconfirmed" && <p>Der Versand der Begrüßungsmail konnte nicht bestätigt werden.</p>}
-    <a className="button login-button" href="/api/auth/login">Zur Anmeldung</a>
+    <AccountSetupGuide issuer={issuer} email={accepted.email} />
   </>;
   if (token === null) return <p>Einladungslink wird gelesen …</p>;
-  if (!token) return <p>Öffne den vollständigen Link, den du für deine Einladung erhalten hast.</p>;
+  if (!token) return <>
+    <p>Öffne den vollständigen Link, den du für deine Einladung erhalten hast.</p>
+    <p>Schon ein Passwort festgelegt? <a href="/einrichtung">Weiter zur Einrichtung</a></p>
+  </>;
   return <form className="user-management-form invitation-password-form" onSubmit={accept}>
-    <p className="panel-intro">Wähle ein Passwort mit mindestens 15 Zeichen.</p>
-    <div className="form-field"><label htmlFor="new-password">Passwort</label><input id="new-password" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required /></div>
+    <p className="panel-intro">Lege dein Passwort fest. Anschließend richtest du die Anmeldung mit einem zweiten Faktor ein.</p>
+    <div className="form-field"><label htmlFor="new-password">Passwort (mindestens 15 Zeichen)</label><input id="new-password" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required /></div>
     <div className="form-field"><label htmlFor="confirm-password">Passwort wiederholen</label><input id="confirm-password" name="confirmation" type="password" autoComplete="new-password" minLength={15} maxLength={512} required /></div>
-    <button className="button login-button" disabled={busy}>Einladung annehmen</button>
+    <button className="button login-button" disabled={busy}>Passwort speichern</button>
     {message && <p className="form-result" role="status">{message}</p>}
   </form>;
 }

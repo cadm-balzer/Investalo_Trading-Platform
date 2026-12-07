@@ -147,11 +147,12 @@ export async function sendInvitationMail(settings: MailSettings, recipient: stri
 }
 
 export async function sendWelcomeMail(settings: MailSettings, recipient: string, origin: string) {
-  const url = new URL("/", origin);
+  const url = new URL("/einrichtung", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw mailFailure();
   return submit(settings, recipient, "Willkommen im Investalo Cockpit", [
     "Deine Einladung wurde angenommen und dein Passwort wurde gespeichert.", "",
-    "Melde dich mit dieser E-Mail-Adresse und deinem Passwort an:", url.href, "",
-    "Bei der ersten Anmeldung richtest du deinen zweiten Faktor ein.", "",
+    "Richte jetzt deinen zweiten Faktor ein. Die Anleitung zeigt dir,",
+    "wie du deine E-Mail bestaetigst und deine Authenticator-App verbindest:", url.href, "",
+    "Kehre danach zur Anleitung zurueck und starte die Anmeldung im Cockpit neu.", "",
   ]);
 }

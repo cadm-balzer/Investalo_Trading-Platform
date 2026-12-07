@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hinweis zur Sicherheit deines Kontos</title></head>
+<body style="margin:0;padding:24px;background:#f5f8fa;color:#153348;font:16px/1.55 Arial,sans-serif">
+  <div style="max-width:560px;margin:0 auto;background:white;border-radius:14px;overflow:hidden">
+    <div style="padding:16px 24px;background:#0c1e2d;color:#62ddca;font-weight:bold">Investalo Cockpit</div>
+    <div style="padding:16px 24px 24px">
+      <h1 style="font-size:22px;line-height:1.3">Hinweis zur Sicherheit deines Kontos</h1>
+      <p>Hallo {{ .DisplayName }},</p>
+      <p>Aktivität für dein Investalo-Konto</p>
+      <p><strong>{{ .Title }}</strong><br>{{ .BodyPrefix }} {{ .BodyEvent }} {{ .BodySuffix }}</p>
+      <dl>{{ range $key, $value := .Details }}<dt>{{ $key }}</dt><dd>{{ $value }}</dd>{{ end }}</dl>
+      <p>Wenn du diese Änderung nicht veranlasst hast, wende dich an die Person, die dich eingeladen hat.</p>
+    </div>
+  </div>
+</body>
+</html>

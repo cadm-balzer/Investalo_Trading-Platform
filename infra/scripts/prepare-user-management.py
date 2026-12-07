@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+from tempfile import TemporaryDirectory
 
 
 LOCAL = Path(__file__).resolve().parents[1] / "local"
@@ -39,7 +40,7 @@ def pilot_directory(source: str) -> dict:
                                 "password": password_hash, "groups": ["invited"]}}}
 
 
-def configuration(source: str, *, host: str, username: str, sender: str) -> str:
+def configuration(source: str, *, host: str, username: str, sender: str, onboarding: bool = True) -> str:
     def replace(old, new):
         nonlocal source
         if source.count(old) != 1:
@@ -55,6 +56,12 @@ def configuration(source: str, *, host: str, username: str, sender: str) -> str:
             f"    username: {json.dumps(username)}\n    sender: {json.dumps(sender)}\n"
             f"    startup_check_address: {json.dumps(sender)}\n"
             f"    tls:\n      server_name: {json.dumps(host)}\n      minimum_version: 'TLS1.2'\n")
+    if onboarding:
+        replace("  inactivity: '10m'\n", "  inactivity: '1h'\n")
+        replace("        client_name: 'Investalo HTTPS Preview'\n",
+                "        client_name: 'Investalo Cockpit'\n"
+                "        consent_mode: 'pre-configured'\n"
+                "        pre_configured_consent_duration: '87600h'\n")
     return source
 
 
@@ -80,11 +87,15 @@ def main() -> int:
     parser.add_argument("--smtp-host", required=True)
     parser.add_argument("--smtp-username", required=True)
     parser.add_argument("--smtp-sender", required=True)
-    parser.add_argument("--prepare-cockpit-mail", action="store_true",
-                        help="Use the existing protected SMTP password for Cockpit invitation mail.")
+    upgrade = parser.add_mutually_exclusive_group()
+    upgrade.add_argument("--prepare-cockpit-mail", action="store_true",
+                         help="Use the existing protected SMTP password for Cockpit invitation mail.")
+    upgrade.add_argument("--prepare-onboarding", action="store_true",
+                         help="Update the existing Authelia configuration for guided onboarding.")
     args = parser.parse_args()
     try:
-        if (os.geteuid() != 0 or (not args.prepare_cockpit_mail and not sys.stdin.isatty())
+        existing_setup = args.prepare_cockpit_mail or args.prepare_onboarding
+        if (os.geteuid() != 0 or (not existing_setup and not sys.stdin.isatty())
                 or not re.fullmatch(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+", args.smtp_host)
                 or not re.fullmatch(r"[A-Za-z0-9._+%-]{1,128}(?:@[A-Za-z0-9.-]{1,125})?", args.smtp_username)
                 or not re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", args.smtp_sender)):
@@ -94,13 +105,30 @@ def main() -> int:
             raise ValueError("Invalid environment")
         root = LOCAL / "user-management"
         options = {"host": args.smtp_host, "username": args.smtp_username, "sender": args.smtp_sender}
-        config = configuration(read_authelia_file(LOCAL / "authelia-public-preview.yml"), **options)
-        if args.prepare_cockpit_mail:
+        base = read_authelia_file(LOCAL / "authelia-public-preview.yml")
+        config = configuration(base, **options)
+        if existing_setup:
             existing = root.lstat()
             if (not stat.S_ISDIR(existing.st_mode) or existing.st_uid != 0
-                    or stat.S_IMODE(existing.st_mode) != 0o700
-                    or read_authelia_file(root / "authelia.yml") != config):
+                    or stat.S_IMODE(existing.st_mode) != 0o700):
+                raise ValueError("Invalid user management directory")
+            config_path = root / "authelia.yml"
+            current = read_authelia_file(config_path)
+            if current not in (config, configuration(base, **options, onboarding=False)):
                 raise ValueError("Existing Authelia configuration does not match")
+            if args.prepare_onboarding:
+                if current != config:
+                    with TemporaryDirectory(dir=root) as folder:
+                        staged = Path(folder) / "authelia.yml"
+                        write(staged, config, AUTHELIA_UID, AUTHELIA_UID, 0o400)
+                        os.replace(staged, config_path)
+                        directory_fd = os.open(root, os.O_DIRECTORY | os.O_RDONLY)
+                        try:
+                            os.fsync(directory_fd)
+                        finally:
+                            os.close(directory_fd)
+                print("Authelia-Konfiguration für die Kontoeinrichtung vorbereitet.")
+                return 0
             cockpit_mail(root / "cockpit-mail.json", **options, password=read_authelia_file(root / "mfa-smtp-password"))
             print("Geschützte SMTP-Konfiguration für Cockpit-Einladungen vorbereitet.")
             return 0

@@ -52,4 +52,9 @@
 .invitation-panel{margin:60px auto}
 .invitation-panel h1{font-size:27px;line-height:1.2}
 .invitation-password-form .form-field{margin:12px 0}
+.account-setup-steps{margin:24px 0 0;padding-left:22px}
+.account-setup-steps li::marker{color:var(--accent-dark);font-weight:700}
+.account-setup-steps h2{font-size:18px;letter-spacing:normal;margin:0 0 10px}
+.account-setup-steps p{margin:0 0 10px;color:var(--muted);line-height:1.55;overflow-wrap:anywhere}
+.account-setup-steps .login-button{text-align:center;margin-top:4px}
 @media(max-width:800px){.nav-link.admin-child{padding-left:10px}.user-invite-link{grid-template-columns:1fr}}

@@ -38,16 +38,17 @@ function callback(config: Config, path: string): string {
 export async function authorizationUrl(config: Config, attempt: OidcAttempt, state: string, path: string): Promise<string> {
   const metadata = await discovery(config);
   const url = new URL(metadata.authorization_endpoint);
+  const userManagementLogin = path === "/api/auth/callback" && process.env.COCKPIT_USER_MANAGEMENT === "1";
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: callback(config, path),
     response_type: "code", scope: "openid profile email", state, nonce: attempt.nonce,
     code_challenge: pkceChallenge(attempt.verifier), code_challenge_method: "S256",
-    // max_age=0 loops in Authelia 4.39.28. Verify the signed auth_time against
-    // the stored flow start in addition to requesting interactive authentication.
-    prompt: "login",
+    // Authelia 4.39.28 forces explicit consent for prompt=login and loops for
+    // max_age=0. Normal Cockpit login can remember consent with max_age=1.
+    // The signed auth_time must still be at or after this flow's start.
+    ...(userManagementLogin ? { max_age: "1" } : { prompt: "login" }),
     claims: JSON.stringify({ id_token: { amr: { essential: true }, auth_time: { essential: true }, name: null,
-      ...(path === "/api/auth/callback" && process.env.COCKPIT_USER_MANAGEMENT === "1"
-        ? { preferred_username: { essential: true } } : {}),
+      ...(userManagementLogin ? { preferred_username: { essential: true } } : {}),
     } }),
   }).toString();
   return url.toString();

@@ -1,0 +1,14 @@
+Investalo Cockpit
+Bestätige deine Sicherheitsanfrage
+
+Hallo {{ .DisplayName }},
+
+Öffne den persönlichen Bestätigungslink im selben Browser, in dem du die Anfrage für dein Investalo-Konto gestartet hast.
+
+{{ .LinkURL }}
+
+Wenn du deinen zweiten Faktor einrichtest, folge den Schritten im Anmeldeportal. Kehre anschließend zur Investalo-Anleitung zurück und starte die Anmeldung im Cockpit neu.
+
+Teile den Link mit niemandem. Falls die Anfrage nicht von dir stammt, widerrufe den Link und wende dich an die Person, die dich eingeladen hat.
+
+{{ .RevocationLinkURL }}
