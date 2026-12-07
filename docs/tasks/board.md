@@ -9,12 +9,13 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft,
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
-07.12.2026: IP-014 `IN_PROGRESS`. Paper Trading entfällt als Produktmodus.
-Das Cockpit nutzt Brokerkonten für Demo und später Echtgeld. Die ältere
-Paper-Vorschau entfällt beim nächsten gemeinsamen API-/Cockpit-Rollout.
-Backtests, historische Paper-Daten und deren isolierte Prüfungen bleiben
-verfügbar. IP-047 und IP-090 werden als historische Paper-Arbeit geführt.
-Die Echtgeldintegration folgt mit getrenntem Konto und eigener Freigabe.
+07.12.2026: IP-014, Paper-Abschaltung `DONE` mit PR 142 (`e086f1e`).
+1.362 Cockpit- und 41 API-/PostgreSQL-Tests, Typprüfung und beide
+Produktionsbuilds bestanden. Nur Cockpit und API erneuert. HTTPS,
+Paper-Konfiguration 404 und signierter Demo-Workerstatus `running` geprüft.
+Historische Paper-Daten und isolierte Prüfungen bleiben verfügbar.
+IP-047 und IP-090 sind archiviert. Die Echtgeldintegration folgt mit
+getrenntem Konto und eigener Freigabe.
 
 IP-015/IP-016: [Konsistente native Teilfüllungsrundung](
 ../bitget-demo-native-rounding.md) Implementierung/Deployment `DONE`,

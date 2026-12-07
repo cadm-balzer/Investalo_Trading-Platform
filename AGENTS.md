@@ -6,6 +6,12 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 07.12.2026: PR142 merged at `e086f1e` and deployed. Demo and real-money
+  trading are the two product modes. The public Compose chain drops Paper
+  preview. Historical Paper data and isolated checks are retained. Only
+  Cockpit and API were replaced. HTTPS, private API readiness, retired Paper
+  config, and the signed running Demo worker were verified. Real-money
+  activation requires its own approval. See docs/project-info.md.
 - 06.12.2026: User management before FTMO. Admin Settings → Benutzerverwaltung
   uses database-backed Admin/Member platform groups and personal tenant scopes.
   Admins create or revoke one-time invitations and assign groups. The existing

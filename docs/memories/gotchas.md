@@ -1,5 +1,9 @@
 # Technische Fallstricke
 
+- Beim Paper-Rollout zuerst das Cockpit aktualisieren. Es versteht das alte
+  und das neue API-Format und filtert Legacy-Paperdaten. Bei einem Rückfall
+  die API zuerst zurücksetzen. [Compose-Abfolge](../../infra/README.md).
+
 - Authelia kann neue Identitäten in einer atomar ersetzten JSON-Datei
   nachladen. Den umgebenden Ordner einbinden, damit der Dienst neue Inodes
   sieht. OIDC-Bindung erst nach MFA mit `iss` und `sub` speichern.

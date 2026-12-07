@@ -1,5 +1,13 @@
 # Entscheidungsprotokoll
 
+## Demo und Echtgeld im Cockpit · 07.12.2026
+
+Der Nutzer beendet Paper Trading als Produktmodus. Demo und Echtgeld
+verwenden Brokerkonten mit getrennten Freigaben. Backtests, historische
+Paper-Daten und isolierte Regressionstests bleiben verfügbar. PR 142
+entfernt die Paper-Anzeige und den regulären Zugriff auf deren Daten.
+[Betriebsabnahme](../project-info.md#arbeitsstand-und-ergänzende-dokumentation).
+
 ## Benutzerverwaltung im Privatpilot · 06.12.2026
 
 Der Nutzer zieht die Benutzerverwaltung vor FTMO vor. Nur eingeladene

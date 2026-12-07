@@ -70,11 +70,13 @@ Als erstes erstelle die Projekt Struktur und erweitere die bestehenden .md (AGEN
 über öffentliches HTTPS geprüft. Nur der Cockpit-Container wurde erneuert.
 Der laufende Demo-Worker meldet weiterhin `running`.
 
-07.12.2026: Handelsmodi im Cockpit sind Demo und Echtgeld. Paper Trading
-entfällt aus dem regulären Betrieb. Historische Paper-Daten und die
-isolierten Prüfläufe bleiben für Regressionen verfügbar. Backtests bleiben
-Teil des Cockpits. Echtgeld benötigt weiterhin die separate Kontofreigabe
-und Betriebsabnahme gemäß [Roadmap](roadmap.md#gate-vor-live).
+07.12.2026: PR 142 (`e086f1e`) ist ausgerollt. Die öffentliche Compose-Kette
+läuft ohne Paper-Vorschau. Nur Cockpit und API wurden erneuert. HTTPS und
+interne API-Bereitschaft sind geprüft, der alte Paper-Konfigurationsendpunkt
+liefert 404. Der signierte Demo-Workerstatus meldet `running`. Historische
+Paper-Daten, isolierte Prüfläufe und Backtests bleiben verfügbar. Echtgeld
+benötigt eine separate Kontofreigabe und Betriebsabnahme gemäß
+[Roadmap](roadmap.md#gate-vor-live).
 
 05.12.2026: PR136/main`d4ca92a` bestätigt. XRP-Nachkauf ist tatsächlich
 verbucht:1641/Stufe2. Erneute fehlende LINK-Felder stammen vom dritten
