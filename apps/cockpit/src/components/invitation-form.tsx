@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 export function InvitationForm() {
   const [token, setToken] = useState<string | null>(null);
-  const [username, setUsername] = useState("");
+  const [accepted, setAccepted] = useState<{ email: string; mail: "submitted" | "unconfirmed" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const fragmentRead = useRef(false);
@@ -31,20 +31,20 @@ export function InvitationForm() {
       const response = await fetch("/api/invitations/accept", { method: "POST", cache: "no-store",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password }) });
       if (response.ok) {
-        setUsername((await response.json()).username);
+        setAccepted(await response.json());
         setToken("");
         form.reset();
       } else if (response.status === 404) setMessage("Diese Einladung ist ungültig, abgelaufen oder bereits eingelöst.");
+      else if (response.status === 409) setMessage("Für diese E-Mail-Adresse besteht bereits ein Konto. Wende dich an die Person, die dich eingeladen hat.");
       else if (response.status === 422) setMessage("Das Passwort muss mindestens 15 Zeichen lang sein.");
       else setMessage("Die Annahme konnte nicht bestätigt werden. Bitte versuche es in Kürze erneut.");
     } catch { setMessage("Die Verbindung wurde unterbrochen. Bitte versuche es erneut."); }
     finally { setBusy(false); }
   }
 
-  if (username) return <>
-    <p>Kopiere den Benutzernamen. Melde dich mit ihm und deinem neuen Passwort an und richte deinen zweiten Faktor ein.</p>
-    <div className="form-field user-management-form"><label htmlFor="new-username">Benutzername</label>
-      <input id="new-username" autoComplete="username" value={username} readOnly onFocus={event => event.currentTarget.select()} /></div>
+  if (accepted) return <>
+    <p>Dein Passwort ist gespeichert. Melde dich mit <strong>{accepted.email}</strong> an und richte deinen zweiten Faktor ein.</p>
+    {accepted.mail === "unconfirmed" && <p>Der Versand der Begrüßungsmail konnte nicht bestätigt werden.</p>}
     <a className="button login-button" href="/api/auth/login">Zur Anmeldung</a>
   </>;
   if (token === null) return <p>Einladungslink wird gelesen …</p>;

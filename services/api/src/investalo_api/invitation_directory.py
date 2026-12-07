@@ -11,10 +11,11 @@ MAX_DIRECTORY_BYTES = 1024 * 1024
 USERNAME = re.compile(r"invite-([a-f0-9]{32})", re.ASCII)
 
 
-def install_identity(directory: Path, account: dict, password_hash: str) -> None:
-    username = account["username"]
-    if not USERNAME.fullmatch(username):
-        raise ValueError("Invalid invitation identity")
+class EmailInUse(ValueError):
+    pass
+
+
+def read_identities(directory: Path) -> dict:
     parent = directory.lstat()
     if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid()
             or stat.S_IMODE(parent.st_mode) != 0o2750):
@@ -30,6 +31,24 @@ def install_identity(directory: Path, account: dict, password_hash: str) -> None
         document = json.loads(source.read(MAX_DIRECTORY_BYTES + 1))
     if not isinstance(document, dict) or set(document) != {"users"} or not isinstance(document["users"], dict):
         raise ValueError("Invalid identity file")
+    return document
+
+
+def assert_email_available(document: dict, email: str, username: str | None = None) -> None:
+    for name, account in document["users"].items():
+        if not isinstance(account, dict) or not isinstance(account.get("email"), str):
+            raise ValueError("Invalid identity file")
+        if name != username and account["email"].lower() == email.lower():
+            raise EmailInUse("Email already registered")
+
+
+def install_identity(directory: Path, account: dict, password_hash: str) -> None:
+    username = account["username"]
+    if not USERNAME.fullmatch(username):
+        raise ValueError("Invalid invitation identity")
+    document = read_identities(directory)
+    assert_email_available(document, account["email"], username)
+    path = directory / "users.json"
     document["users"][username] = {
         "disabled": False, "displayname": account["name"], "email": account["email"],
         "password": password_hash, "groups": [],

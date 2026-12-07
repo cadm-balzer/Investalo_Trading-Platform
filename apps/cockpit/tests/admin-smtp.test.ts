@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import dns from "node:dns/promises";
 import tls from "node:tls";
 import type { AddressInfo } from "node:net";
-import { sendEmailCode, publicSmtpAddress } from "../src/lib/admin-smtp.ts";
+import { sendEmailCode, sendInvitationMail, sendWelcomeMail, publicSmtpAddress } from "../src/lib/admin-smtp.ts";
 import { SYNTHETIC_DEMO_TLS } from "./helpers/demo-private-tls-material.ts";
 
 test("SMTP blocks private, loopback, metadata, documentation and multicast addresses", () => {
@@ -44,11 +44,26 @@ test("actual TLS SMTP authenticates once and acknowledges DATA without logging p
     assert.equal(options.rejectUnauthorized,true);
     return original({ ...options, host:"127.0.0.1",port:address.port,ca:SYNTHETIC_DEMO_TLS.ca });
   });
-  await sendEmailCode({host:"executor.fixture.invalid",port:465,username:"synthetic-user",
-    password:"synthetic-secret",sender:"sender@fixture.invalid"},"owner@fixture.invalid","12345678");
+  const settings = {host:"executor.fixture.invalid",port:465 as const,username:"synthetic-user",
+    password:"synthetic-secret",sender:"sender@fixture.invalid"};
+  await sendEmailCode(settings,"owner@fixture.invalid","12345678");
   assert.equal(received.filter(line=>line.startsWith("AUTH PLAIN")).length,1);
   assert.ok(received.includes("Dein Bestaetigungscode: 12345678"));
   assert.ok(received.includes("RCPT TO:<owner@fixture.invalid>"));
+  received.length = 0;
+  const link = `https://cockpit.fixture.invalid/einladung#${"a".repeat(43)}`;
+  await sendInvitationMail(settings, "invited@fixture.invalid", link);
+  assert.equal(received.filter(line=>line.startsWith("AUTH PLAIN")).length,1);
+  assert.ok(received.includes("RCPT TO:<invited@fixture.invalid>"));
+  assert.ok(received.includes("Subject: Deine Einladung zum Investalo Cockpit"));
+  assert.ok(received.includes(link));
+  received.length = 0;
+  await sendWelcomeMail(settings, "invited@fixture.invalid", "https://cockpit.fixture.invalid");
+  assert.equal(received.filter(line=>line.startsWith("AUTH PLAIN")).length,1);
+  assert.ok(received.includes("RCPT TO:<invited@fixture.invalid>"));
+  assert.ok(received.includes("Subject: Willkommen im Investalo Cockpit"));
+  assert.ok(received.includes("https://cockpit.fixture.invalid/"));
+  assert.ok(!received.includes(link));
 });
 
 test("DNS rejection occurs before any socket or credential send", async t => {

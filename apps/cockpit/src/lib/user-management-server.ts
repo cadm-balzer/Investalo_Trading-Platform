@@ -8,6 +8,8 @@ import { assertAuthorizedSession, snapshotAuthorizedSession } from "./authorized
 import { exactObject, parseEnrollmentJson } from "./passkey-enrollment-state.ts";
 import { canonicalUuid } from "./credential-action-contracts.ts";
 import { limitedBody, requireCsrf, requireSameOrigin } from "./security.ts";
+import { mailAddress } from "./admin-mail-state.ts";
+import { sendUserManagementMail } from "./user-management-mail.ts";
 
 export type Group = "admin" | "member";
 export type UserManagement = {
@@ -58,9 +60,12 @@ export async function changeUserManagement(request: Request) {
       { method: "POST", ...(data ? { body: JSON.stringify(data) } : {}) }, config);
     if (input.action === "invite") {
       const { name, email, group } = exactObject(input, ["action", "name", "email", "group"]);
-      const { token } = await post<{ token: string }>("/v1/admin/invitations", { name, email, group });
+      const recipient = mailAddress(typeof email === "string" ? email.trim() : email);
+      const { token } = await post<{ token: string }>("/v1/admin/invitations", { name, email: recipient, group });
       if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return reject(503);
-      return Response.json({ link: `${config.origin}/einladung#${token}` }, { status: 201, headers });
+      const link = `${config.origin}/einladung#${token}`;
+      const mail = await sendUserManagementMail("invitation", recipient, link);
+      return Response.json({ link, mail }, { status: 201, headers });
     }
     if (input.action === "group") {
       const { id, group, expectedGroup } = exactObject(input, ["action", "id", "group", "expectedGroup"]);
@@ -90,6 +95,7 @@ export async function acceptUserInvitation(request: Request) {
     await apiRequest(principal, "/v1/user-invitations/check", { method: "POST", body: JSON.stringify({ token }) }, config);
     if (processState[enrollmentSlot]) return reject(429);
     processState[enrollmentSlot] = true;
+    let email: string;
     try {
       const salt = randomBytes(16);
       const derived = await new Promise<Buffer>((resolve, rejectHash) => {
@@ -98,12 +104,14 @@ export async function acceptUserInvitation(request: Request) {
       });
       const encode = (bytes: Buffer) => bytes.toString("base64").replace(/=+$/, "");
       const password_hash = `$argon2id$v=19$m=65536,t=3,p=2$${encode(salt)}$${encode(derived)}`;
-      const reply = await apiRequest<{ username: string }>(principal, "/v1/user-invitations/accept", {
+      const reply = await apiRequest<{ email: string }>(principal, "/v1/user-invitations/accept", {
         method: "POST", body: JSON.stringify({ token, password_hash }),
       }, config);
-      if (!/^invite-[a-f0-9]{32}$/.test(reply.username)) return reject(503);
-      return Response.json({ username: reply.username }, { headers });
+      if (typeof reply.email !== "string") return reject(503);
+      email = reply.email;
     } finally { processState[enrollmentSlot] = false; }
+    const mail = await sendUserManagementMail("welcome", email, config.origin);
+    return Response.json({ email, mail }, { headers });
   } catch (error) {
     return reject(error instanceof BackendError ? error.status : 400);
   }

@@ -19,7 +19,10 @@ export function Login({ expired = false }: { expired?: boolean }) {
         <div className="lock-symbol"><Icon name="shield" size={30} /></div>
         <span className="eyebrow">DEIN GESCHÜTZTER BEREICH</span>
         <h2 id="login-title">{expired ? "Sitzung erneut bestätigen" : "Willkommen im Cockpit"}</h2>
-        <p>{expired ? "Deine Sitzung oder Mitgliedschaft ist nicht mehr bestätigt. Melde dich erneut mit MFA an." : "Melde dich mit deinem administrativ eingerichteten Konto und einem zweiten Faktor an."}</p>
+        <p>{expired ? "Deine Sitzung oder Mitgliedschaft ist nicht mehr bestätigt. Melde dich erneut mit MFA an."
+          : process.env.COCKPIT_USER_MANAGEMENT === "1"
+            ? "Melde dich mit deiner E-Mail-Adresse, deinem Passwort und einem zweiten Faktor an."
+            : "Melde dich mit deinem administrativ eingerichteten Konto und einem zweiten Faktor an."}</p>
         <a href="/api/auth/login" className="button primary login-button">Mit MFA anmelden <Icon name="arrow" /></a>
         <div className="login-note"><span className="status-dot" /><span>Nur für eingeladene Nutzer. Keine öffentliche Registrierung.</span></div>
         <div className="paper-callout"><strong>Paper zuerst.</strong><p>Virtuelles Kapital und simulierte Ausführung. Echtgeldhandel bleibt gesperrt.</p></div>

@@ -25,7 +25,7 @@ export type MailSummary = { revision: number; configured: boolean; host: string;
   username: string; sender: string; recipient: string; verification: "none" | EmailProof["state"];
   expiresAt: number | null; verifiedAt: number | null };
 
-function settings(value: unknown): MailSettings {
+export function parseMailSettings(value: unknown): MailSettings {
   const v = exactObject(value, ["host", "port", "username", "password", "sender"]);
   if (v.port !== 465 || typeof v.username !== "string" || !v.username || Buffer.byteLength(v.username) > 256 ||
     /[\u0000-\u001f\u007f]/.test(v.username) || typeof v.password !== "string" || !v.password ||
@@ -49,7 +49,7 @@ function state(value: unknown): State {
         (p.verifiedAt as number) < 1 || (p.verifiedAt as number) >= (p.expiresAt as number) : p.verifiedAt !== null)) throw mailFailure();
     proof = p as EmailProof;
   }
-  return { revision: v.revision as number, settings: v.settings === null ? null : settings(v.settings),
+  return { revision: v.revision as number, settings: v.settings === null ? null : parseMailSettings(v.settings),
     proof, lastSentAt: v.lastSentAt as number };
 }
 
@@ -137,7 +137,7 @@ export class AdminMailStore {
   async save(revision: number, input: unknown, now: number, guard: () => Promise<void>) {
     const v = exactObject(input, ["host", "port", "username", "password", "sender"]);
     return this.#change(revision, async s => {
-      const saved = settings({ ...v, password: v.password === "" ? s.settings?.password : v.password });
+      const saved = parseMailSettings({ ...v, password: v.password === "" ? s.settings?.password : v.password });
       if (saved.host !== this.#host) throw mailFailure();
       await guard();
       const next = { ...s, revision: s.revision + 1, settings: saved, proof: null };

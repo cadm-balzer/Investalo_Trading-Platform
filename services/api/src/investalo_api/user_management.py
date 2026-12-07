@@ -12,7 +12,7 @@ import psycopg
 
 from .auth import Assertion, authenticate
 from .database import assert_runtime, connect, transaction
-from .invitation_directory import USERNAME, install_identity
+from .invitation_directory import EmailInUse, USERNAME, assert_email_available, install_identity, read_identities
 from .settings import Settings
 
 
@@ -30,7 +30,7 @@ class Invite(Input):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100,
                                            pattern=r"^[^\x00-\x1f\x7f]+$")]
     email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
-                                            pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")]
+                                            pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}$")]
     group: Group
 
 
@@ -90,12 +90,22 @@ def create_user_management_router(settings: Settings) -> APIRouter:
     def invite(payload: Invite, identity: Identity):
         require_fresh(identity)
         token = secrets.token_urlsafe(32)
-        with transaction(settings, identity) as (db, _):
-            created = db.execute("SELECT platform.create_user_invitation(%s,%s,%s,%s) AS created",
-                                 (token_hash(token), payload.name, payload.email, payload.group)).fetchone()
-            if not created["created"]:
-                raise HTTPException(403, "Access denied")
-            return {"token": token}
+        try:
+            with transaction(settings, identity) as (db, _):
+                try:
+                    created = db.execute("SELECT platform.create_user_invitation(%s,%s,%s,%s) AS created",
+                                         (token_hash(token), payload.name, payload.email, payload.group)).fetchone()
+                except psycopg.errors.UniqueViolation:
+                    raise HTTPException(409, "Email already in use") from None
+                if not created["created"]:
+                    raise HTTPException(403, "Access denied")
+                # The database holds the same lock used while installing an identity.
+                assert_email_available(read_identities(directory), payload.email)
+                return {"token": token}
+        except EmailInUse:
+            raise HTTPException(409, "Email already in use") from None
+        except (OSError, ValueError):
+            raise HTTPException(503, "Invitation unavailable") from None
 
     @router.post("/admin/invitations/{invitation_id}/revoke")
     def revoke(invitation_id: UUID, identity: Identity):
@@ -124,7 +134,10 @@ def create_user_management_router(settings: Settings) -> APIRouter:
                     raise HTTPException(404, "Invitation unavailable")
                 if password_hash is not None:
                     install_identity(directory, account, password_hash)
+                    return {"username": account["username"], "email": account["email"]}
                 return {"username": account["username"]}
+        except EmailInUse:
+            raise HTTPException(409, "Email already in use") from None
         except (OSError, ValueError, psycopg.Error):
             raise HTTPException(503, "Enrollment unavailable") from None
 
