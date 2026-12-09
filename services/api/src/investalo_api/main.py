@@ -35,6 +35,7 @@ from .research_spec import public_source, specification
 from .user_management import create_user_management_router
 from .account_settings import create_account_settings_router
 from .trading_journal import create_trading_journal_router
+from .bitget_live_settings import create_bitget_live_settings_router
 
 
 class BacktestRequest(BaseModel):
@@ -113,6 +114,7 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
     application.include_router(create_user_management_router(application.state.settings))
     application.include_router(create_account_settings_router(application.state.settings))
     application.include_router(create_trading_journal_router(application.state.settings))
+    application.include_router(create_bitget_live_settings_router(application.state.settings))
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _error: RequestValidationError):
@@ -142,6 +144,10 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
                     (SCHEMA_VERSION,),
                 ).fetchone()
                 if not present:
+                    return JSONResponse({"status": "unavailable"}, status_code=503)
+                if configuration.bitget_live_settings and not connection.execute(
+                    "SELECT 1 FROM platform.schema_migrations WHERE version='025_bitget_live_capital'"
+                ).fetchone():
                     return JSONResponse({"status": "unavailable"}, status_code=503)
                 if configuration.invitation_directory and not connection.execute(
                     "SELECT 1 FROM platform.schema_migrations WHERE version='024_trading_journal'"

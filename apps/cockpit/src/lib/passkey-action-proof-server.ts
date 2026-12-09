@@ -13,7 +13,7 @@ import {
 } from "./passkey-action-proof.ts";
 
 /** Opt-in proof-only browser adapter. Credential execution remains disabled. */
-function ports(expectedSession?: Session): PasskeyActionPorts {
+export function passkeyActionPorts(expectedSession?: Session): PasskeyActionPorts {
   const expected = expectedSession ? snapshotAuthorizedSession(expectedSession) : undefined;
   return {
     async current() {
@@ -42,14 +42,14 @@ function ports(expectedSession?: Session): PasskeyActionPorts {
 }
 
 export function prepareCredentialPasskeyProof(accountId: string, action: CredentialAction, expectedSession?: Session) {
-  return beginPasskeyActionProof(ports(expectedSession), accountId, action);
+  return beginPasskeyActionProof(passkeyActionPorts(expectedSession), accountId, action);
 }
 export function verifyCredentialPasskeyProof(attemptId: string, response: unknown, confirmationToken: string, expectedSession?: Session) {
-  return finishPasskeyActionProof(ports(expectedSession), attemptId, response, confirmationToken);
+  return finishPasskeyActionProof(passkeyActionPorts(expectedSession), attemptId, response, confirmationToken);
 }
 export function readCredentialPasskeyProof(grantId: string, confirmationToken: string, expectedSession?: Session) {
-  return readPasskeyActionGrant(ports(expectedSession), grantId, confirmationToken);
+  return readPasskeyActionGrant(passkeyActionPorts(expectedSession), grantId, confirmationToken);
 }
 export function confirmCredentialPasskeyProof(grantId: string, confirmationToken: string, expectedSession?: Session) {
-  return confirmPasskeyActionProof(ports(expectedSession), grantId, confirmationToken);
+  return confirmPasskeyActionProof(passkeyActionPorts(expectedSession), grantId, confirmationToken);
 }

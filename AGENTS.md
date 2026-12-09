@@ -6,6 +6,14 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 09.12.2026: Bitget Echtgeld precedes FTMO. The pilot read-only connector
+  verifies Classic UID, IP whitelist and USDT-M wallet before existing
+  Passkey/AEAD storage. Migration 025 stores user/account capital for future
+  CBT baskets. Planning retains existing and pending basket reservations.
+  Production install and real account acceptance are pending. Live order
+  worker, separate authority/journal, and same-symbol ownership reconciliation
+  remain open. See docs/bitget-live-read.md.
+
 - 07.12.2026: PR142 merged at `e086f1e` and deployed. Demo and real-money
   trading are the two product modes. The public Compose chain drops Paper
   preview. Historical Paper data and isolated checks are retained. Only

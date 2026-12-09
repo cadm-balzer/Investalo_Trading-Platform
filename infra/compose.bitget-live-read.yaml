@@ -1,0 +1,56 @@
+services:
+  api:
+    environment:
+      API_PASSKEY_CREDENTIAL_AUTHORIZATIONS: "1"
+      API_PASSKEY_ORIGIN: https://cockpit.investalo.de
+      API_BITGET_LIVE_SETTINGS: "1"
+  cockpit:
+    environment:
+      COCKPIT_BITGET_LIVE_READ: "1"
+    volumes:
+      - type: bind
+        source: ./local/bitget-live-read/browser
+        target: /run/bitget-live-read-identity
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      bitget_live_read_private: {}
+  bitget-live-read-executor:
+    image: investalo-bitget-live-read-executor:0.1.0-local
+    build:
+      context: ..
+      dockerfile: infra/docker/credential-development.Dockerfile
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Pinned image required}
+    command: [python, -m, investalo_credential_store.bitget_live_read_runtime, --bitget-live-read]
+    restart: unless-stopped
+    user: "10003:10003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    logging: {driver: none}
+    mem_limit: 96m
+    cpus: 0.25
+    volumes:
+      - type: bind
+        source: ./local/bitget-live-read/executor
+        target: /run/bitget-live-read-executor
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets: [local_ca_cert]
+    networks:
+      database: {}
+      bitget_live_read_private:
+        aliases: [bitget-live-read-executor.cockpit.internal]
+      bitget_live_read_egress: {}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  bitget_live_read_private:
+    internal: true
+  bitget_live_read_egress: {}

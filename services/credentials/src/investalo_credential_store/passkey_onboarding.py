@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from uuid import UUID
 
 from investalo_bitget import (
     AccountBinding, BitgetRejected, ClassicReadClient, OwnerContext,
@@ -27,12 +28,13 @@ class PasskeyBitgetOnboarding(_PrivateImmutable):
     trusted original session, signing identity and keyring are server inputs.
     """
     __slots__ = ("_context", "_keyring", "_connect", "_authorization",
-                 "_transport", "_ip", "_store")
+                 "_transport", "_ip", "_store", "_account", "_require_usdt_futures")
 
     def __init__(self, context: StoreContext, keyring: KEKRing, *,
                  connect: ConnectFactory, verifier: PasskeyRequestVerifier,
                  request_context: PasskeyRequestContext, transport,
-                 expected_egress_ip: str):
+                 expected_egress_ip: str, platform_account_id: UUID | None = None,
+                 require_usdt_futures: bool = False):
         try:
             if not callable(transport):
                 raise ValueError()
@@ -41,12 +43,16 @@ class PasskeyBitgetOnboarding(_PrivateImmutable):
             )
             store = CredentialStore(context, keyring, connect=connect)
             ip = address(expected_egress_ip)
+            if (type(require_usdt_futures) is not bool
+                    or require_usdt_futures and not isinstance(platform_account_id, UUID)):
+                raise ValueError()
         except Exception:
             raise OnboardingRejected("invalid_context") from None
         for field, value in (
             ("_context", context), ("_keyring", keyring), ("_connect", connect),
             ("_authorization", authorization), ("_transport", transport),
-            ("_ip", ip), ("_store", store),
+            ("_ip", ip), ("_store", store), ("_account", platform_account_id),
+            ("_require_usdt_futures", require_usdt_futures),
         ):
             object.__setattr__(self, field, value)
 
@@ -93,6 +99,8 @@ class PasskeyBitgetOnboarding(_PrivateImmutable):
             # read or broker dispatch may happen before the consume is committed.
             authorization = self._authorization.consume(action, token=token, body=body)
             account, connection, revision, storage, credentials, payload = _request(action, body)
+            if self._account is not None and account != self._account:
+                raise OnboardingRejected("access_denied")
             old = None
             if action == "replace":
                 old = self._store.read(connection).snapshot
@@ -102,16 +110,23 @@ class PasskeyBitgetOnboarding(_PrivateImmutable):
                     raise OnboardingRejected("concurrent_change") from None
             if action != "revoke":
                 owner = OwnerContext(self._context.tenant_id, self._context.user_id)
-                probe = ClassicReadClient(credentials, owner, transport=self._transport).probe_identity(
-                    owner, expected_egress_ip=self._ip,
-                )
-                if probe.ip_whitelist != (self._ip,):
-                    raise OnboardingRejected("broker_rejected") from None
-                if old is not None:
-                    AccountBinding(
-                        owner, old.binding.broker_uid, old.binding.parent_uid,
-                        expected_egress_ip=self._ip,
-                    ).validate(owner, probe, require_ip=True)
+                client = ClassicReadClient(credentials, owner, transport=self._transport)
+                old_binding = AccountBinding(
+                    owner, old.binding.broker_uid, old.binding.parent_uid, expected_egress_ip=self._ip,
+                ) if old is not None else None
+                if self._require_usdt_futures:
+                    wallet = (client.probe_usdt_futures(owner, expected_egress_ip=self._ip) if old_binding is None
+                              else client.read_bound_usdt_futures(owner, old_binding))
+                    usdt = wallet.accounts
+                    if len(usdt) != 1 or usdt[0].available is None or usdt[0].account_equity is None:
+                        raise OnboardingRejected("broker_rejected")
+                    probe = wallet.identity
+                else:
+                    probe = client.probe_identity(owner, expected_egress_ip=self._ip)
+                    if probe.ip_whitelist != (self._ip,):
+                        raise OnboardingRejected("broker_rejected")
+                    if old_binding is not None:
+                        old_binding.validate(owner, probe, require_ip=True)
             guarded = CredentialStore(
                 self._context, self._keyring,
                 connect=lambda: self._final_connection(authorization),

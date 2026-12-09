@@ -47,7 +47,7 @@ export default async function Page() {
           <li>Wähle unten die Coin-Kandidaten und das Basket-Limit und speichere deine Einstellungen.</li>
           <li>Fordere im <Link href="/portfolio">Portfolio</Link> den Demo-Start an. Dort siehst du den Status und kannst den Handel pausieren.</li>
         </ol>
-        <p className="panel-intro">Für Echtgeld sind ein eigener Schlüssel, eigene Risikolimits und eine separate Handelsfreigabe erforderlich.</p>
+        <p className="panel-intro"><Link href="/account/settings/crypto/live">Bitget Echtgeld einrichten</Link></p>
       </details>
     </section>
     <BitgetDemoAccessPanel />
@@ -66,9 +66,9 @@ export default async function Page() {
       </div> : <CredentialActionForm csrf={session.csrf} accounts={accounts} />}
     </section>
     <section className="panel">
-      <div className="section-heading"><h2>Bitget Echtgeld</h2><span className="badge neutral">GESPERRT</span></div>
-      <p className="panel-intro">Echtgeldhandel und die Eingabe von Handelsschlüsseln benötigen eine separate Freigabe.</p>
-      <Link href="/account/settings/crypto/connect" className="button secondary">Zugang mit Lesezugriff verwalten</Link>
+      <div className="section-heading"><h2>Bitget Echtgeld</h2></div>
+      <p className="panel-intro">Verwalte deinen Bitget-Lesezugang und das USDT-Kapital für neue CBT-Baskets.</p>
+      <Link href="/account/settings/crypto/live" className="button secondary">Echtgeldeinstellungen öffnen</Link>
     </section>
   </Shell>;
 }

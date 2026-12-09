@@ -105,6 +105,27 @@ class ClassicReadClient:
         if not isinstance(product_type, ProductType):
             raise BitgetRejected(ErrorCode.INVALID_REQUEST)
         info = self.read_identity(context, binding=binding)
+        return self._futures_wallet(binding, info, product_type)
+
+    def probe_usdt_futures(self, context: OwnerContext, *, expected_egress_ip: str) -> FuturesWallet:
+        """Learn the original Classic UID from the passkey-approved read key."""
+        info = self.probe_identity(context, expected_egress_ip=expected_egress_ip)
+        binding = AccountBinding(context, info.user_id, info.parent_id, expected_egress_ip=expected_egress_ip)
+        return self._bound_usdt_wallet(binding, info)
+
+    def read_bound_usdt_futures(self, context: OwnerContext, binding: AccountBinding) -> FuturesWallet:
+        """Check dedicated live key binding before accepting its USDT-M wallet."""
+        if not isinstance(binding, AccountBinding) or binding.expected_egress_ip is None:
+            raise BitgetRejected(ErrorCode.IP_GATE_REQUIRED)
+        info = self.read_identity(context, binding=binding)
+        return self._bound_usdt_wallet(binding, info)
+
+    def _bound_usdt_wallet(self, binding, info):
+        if info.ip_whitelist != (binding.expected_egress_ip,):
+            raise BitgetRejected(ErrorCode.IP_MISMATCH)
+        return self._futures_wallet(binding, info, ProductType.USDT)
+
+    def _futures_wallet(self, binding, info, product_type):
         accounts, at = parse.futures_accounts(
             self._get(FUTURES_PATH, (("productType", product_type.value),)), product_type)
         return FuturesWallet(binding, info, product_type, accounts, at)

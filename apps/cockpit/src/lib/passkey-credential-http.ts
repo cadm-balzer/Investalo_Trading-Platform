@@ -63,7 +63,7 @@ async function privateRequestBody(request: Request): Promise<string> {
     reader.releaseLock();
   }
 }
-function executeTarget(body: unknown): ActionTarget {
+export function executeTarget(body: unknown): ActionTarget {
   if (typeof body !== "string") throw failure();
   const item = parseEnrollmentJson(body);
   if (!item || typeof item !== "object" || Array.isArray(item)) throw failure();

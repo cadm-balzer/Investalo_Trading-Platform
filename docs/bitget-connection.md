@@ -13,6 +13,10 @@ Futuresbestände und Spotwallet bleiben getrennt; konkrete Execution-/
 Konto-/Echtgeldfreigaben fehlen weiterhin. Finanziertes Guthaben ist keine
 Livefreigabe. [Profil und Datenvorcheck](futures-research.md).
 
+Der [Echtgeld-Pilotstand](bitget-live-read.md) verbindet im freigegebenen
+Cockpit einen dedizierten Classic-Leseschlüssel mit einer USDT-M-Futures-Prüfung.
+Die Anleitung unten beschreibt den ursprünglichen Entwurf.
+
 ## Einrichtung im Cockpit
 
 Vorgesehener Ablauf, noch keine fertige Eingabemaske:

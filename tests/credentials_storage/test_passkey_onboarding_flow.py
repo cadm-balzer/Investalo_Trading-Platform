@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from investalo_bitget.signing import FUTURES_PATH, INFO_PATH
+from investalo_bitget.transport import ReadResponse
 from investalo_credential_store import CredentialStore, StoreContext
 from investalo_credential_store.bitget_payload import decode_credentials
 from investalo_credential_store.passkey_onboarding import PasskeyBitgetOnboarding
@@ -56,13 +58,15 @@ def issue(f, action, body):
         )).fetchone()["receipt"]
 
 
-def services(f, ring, broker, r, *, connect=None):
+def services(f, ring, broker, r, *, connect=None, require_usdt_futures=False):
     context = StoreContext(tenant_id=f["tenant_a"], user_id=f["user_a"],
                            expected_login_role=os.environ["CREDENTIAL_TEST_USER_A"])
     factory = connect or (lambda: connect_as("a", tuple_rows=True))
     store = CredentialStore(context, ring, connect=factory)
     service = PasskeyBitgetOnboarding(
         context, ring, connect=factory, transport=broker, expected_egress_ip=IP,
+        platform_account_id=f["account_a"] if require_usdt_futures else None,
+        require_usdt_futures=require_usdt_futures,
         request_context=PasskeyRequestContext(
             tenant_id=f["tenant_a"], user_id=f["user_a"], subject=r["subject"],
             auth_epoch=r["auth_epoch"], oidc_auth_time=r["oidc_auth_time"],
@@ -108,6 +112,39 @@ def completion(r):
             "WHERE authorization_id=%s", (UUID(r["authorization_id"]),),
         ).fetchall()
     return [row["outcome"] for row in rows]
+
+
+def test_live_onboarding_proves_usdt_futures_before_write(credential_database, tmp_path):
+    f, identity = credential_database, Broker()
+    enroll(f)
+    ring, _ = keyring(tmp_path / "keys")
+    available = None
+    calls = []
+
+    def broker(signed):
+        calls.append(signed.path)
+        if signed.path == INFO_PATH:
+            return identity(signed)
+        assert signed.method == "GET" and signed.path == FUTURES_PATH
+        assert signed.parameters == (("productType", "USDT-FUTURES"),)
+        assert "paptrading" not in signed.headers
+        return ReadResponse(200, json.dumps({"code": "00000", "requestTime": int(time() * 1000),
+            "data": [{"marginCoin": "USDT", "accountEquity": "10000", "available": available}]}).encode())
+
+    body = request(f, "register")
+    rejected = issue(f, "register", body)
+    _, service = services(f, ring, broker, rejected, require_usdt_futures=True)
+    denied("broker_rejected", lambda: service.apply("register", token=token(rejected), body=body))
+    assert state(f, rejected) == ("consumed", None)
+    assert completion(rejected) == ["failed"]
+
+    available = "10000"
+    approved = issue(f, "register", body)
+    store, service = services(f, ring, broker, approved, require_usdt_futures=True)
+    result = service.apply("register", token=token(approved), body=body)
+    assert result.credential_revision == 1
+    assert store.read(result.connection_id).snapshot.binding.broker_uid == identity.uid
+    assert calls == [INFO_PATH, FUTURES_PATH, INFO_PATH, FUTURES_PATH]
 
 
 def test_roundtrip_restart_replace_and_paused_keyless_revoke(credential_database, tmp_path):

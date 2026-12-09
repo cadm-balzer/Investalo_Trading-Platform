@@ -1,5 +1,11 @@
 # Technische Fallstricke
 
+- Im gemeinsamen Bitget-Futures-Konto beeinflussen eigene Orders und
+  Positionen die verfügbare Margin. Ein Kontrakt kann zudem manuelle und
+  automatische Mengen in derselben Brokerposition enthalten. Der spätere
+  Live-Worker muss vor Eröffnung beide Arten fremder Aktivität prüfen und
+  bei Bestandsabweichungen anhalten. [Kapitalregeln](../bitget-live-read.md).
+
 - Beim Paper-Rollout zuerst das Cockpit aktualisieren. Es versteht das alte
   und das neue API-Format und filtert Legacy-Paperdaten. Bei einem Rückfall
   die API zuerst zurücksetzen. [Compose-Abfolge](../../infra/README.md).
