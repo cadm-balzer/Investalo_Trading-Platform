@@ -129,7 +129,7 @@ export async function sendPasskeyTicket(settings: MailSettings, recipient: strin
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw mailFailure();
   return submit(settings, recipient, "Investalo - Passkey registrieren", [
     "Dein einmaliges Passkey-Registrierungsticket:", token, "", "Das Ticket gilt hoechstens 10 Minuten.",
-    "Gib es im angemeldeten Cockpit hier ein: https://cockpit.investalo.de/security/passkeys",
+    "Gib es im angemeldeten Cockpit hier ein: https://cockpit.investalo.de/account/settings/security",
     "Bestaetige danach den Passkey mit PIN oder Biometrie deines Geraets.", "",
     "Wenn du diese Registrierung nicht angefordert hast, ignoriere diese Nachricht.", "",
   ]);
@@ -154,5 +154,18 @@ export async function sendWelcomeMail(settings: MailSettings, recipient: string,
     "Richte jetzt deinen zweiten Faktor ein. Die Anleitung zeigt dir,",
     "wie du deine E-Mail bestaetigst und deine Authenticator-App verbindest:", url.href, "",
     "Kehre danach zur Anleitung zurueck und starte die Anmeldung im Cockpit neu.", "",
+  ]);
+}
+
+export async function sendAccountEmailCode(settings: MailSettings, recipient: string, token: string, origin: string) {
+  const url = new URL("/account/settings/security", origin);
+  if (url.protocol !== "https:" || url.username || url.password || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    throw mailFailure();
+  }
+  return submit(settings, recipient, "Investalo - Neue Login-Adresse bestaetigen", [
+    "Dein einmaliger Bestaetigungscode:", token, "",
+    "Gib ihn im selben Browser unter Account Settings > Sicherheit ein:", url.href, "",
+    "Der Code gilt bis zu 10 Minuten.",
+    "Wenn du diese Aenderung nicht angefordert hast, ignoriere diese Nachricht.", "",
   ]);
 }

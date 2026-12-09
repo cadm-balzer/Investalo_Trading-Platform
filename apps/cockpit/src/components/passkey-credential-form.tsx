@@ -14,7 +14,7 @@ import { credentialActionLabels } from "./credential-action-form";
 const empty: CredentialBrowserSnapshot = {
   phase: "input", busy: false, message: "", preview: null, result: null,
 };
-export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/security/credentials/connect" }: {
+export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/settings/crypto/connect" }: {
   csrf: string; accounts: CredentialActionMetadata[]; reloadHref?: string;
 }) {
   const [accountId, setAccountId] = useState(""), [action, setAction] = useState<CredentialAction | "">("");

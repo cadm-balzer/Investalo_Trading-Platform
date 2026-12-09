@@ -16,7 +16,7 @@ export default async function Page() {
   const mail = await adminMailAvailable(session);
   if (!management && !mail) notFound();
   return <Shell session={session} section="admin" connected>
-    {!management && <Link className="detail-back" href="/security">← Sicherheit</Link>}
+    {!management && <Link className="detail-back" href="/account/settings">← Account Settings</Link>}
     {management && <section className="panel">
       <div className="section-heading"><h2>Benutzerverwaltung</h2></div>
       <Link className="button secondary" href="/admin/settings/users">Nutzer und Einladungen verwalten</Link>

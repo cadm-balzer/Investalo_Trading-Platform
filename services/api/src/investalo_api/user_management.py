@@ -26,11 +26,14 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
+    pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}$")]
+
+
 class Invite(Input):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100,
                                            pattern=r"^[^\x00-\x1f\x7f]+$")]
-    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254,
-                                            pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}$")]
+    email: Email
     group: Group
 
 
@@ -84,6 +87,14 @@ def create_user_management_router(settings: Settings) -> APIRouter:
             result = db.execute("SELECT platform.read_user_management() AS result").fetchone()["result"]
             if result is None:
                 raise HTTPException(403, "Access denied")
+            try:
+                accounts = read_identities(directory)["users"]
+                for user in result["users"]:
+                    account = accounts.get(user["username"] or "pilot")
+                    if isinstance(account, dict) and isinstance(account.get("email"), str):
+                        user["email"] = account["email"]
+            except (OSError, ValueError):
+                raise HTTPException(503, "Identity directory unavailable") from None
             return result
 
     @router.post("/admin/invitations", status_code=201)

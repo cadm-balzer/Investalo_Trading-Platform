@@ -119,7 +119,7 @@ test("own scoped metadata list never substitutes Normal data or fabricates a den
 
 test("actual Demo page keeps disabled/login/active-passkey states distinct before rendering the form", async () => {
   let activeSession: unknown = session, enabled = false, factor = false, reads = 0;
-  const page = load("../src/app/security/credentials/demo/page.tsx", {
+  const page = load("../src/app/account/settings/crypto/demo/page.tsx", {
     "next/link": { default: ({ href, children }: any) => React.createElement("a", { href }, children) },
     "@/lib/auth": { getSession: async () => activeSession },
     "@/lib/backend": { BackendError: class extends Error {} },
@@ -140,7 +140,7 @@ test("actual Demo page keeps disabled/login/active-passkey states distinct befor
   assert.match(rendered, /Bitget-Demo-Modus/);
   assert.match(rendered, /API-Key, Secret und Passphrase/);
   assert.match(rendered, /reinen Leserechten/);
-  assert.match(rendered, /href="\/security\/passkeys"/);
+  assert.match(rendered, /href="\/account\/settings\/security"/);
   assert.doesNotMatch(rendered, /Testvorschau vorbereiten|type="password"/);
   assert.equal(reads, 0);
   enabled = true;

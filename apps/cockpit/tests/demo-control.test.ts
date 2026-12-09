@@ -221,5 +221,31 @@ test("browser contract refuses false activation and another tenant; initial view
   assert.match(html, /NOCH NICHT GESTARTET/); assert.match(html, /Demo-Start anfordern/);
   assert.match(html, /Pausieren/); assert.match(html, /Eigenkapital-Margin/);
   assert.match(html, /Handelsworker wird noch angebunden/);
-  assert.doesNotMatch(html, /DEMOHANDEL AKTIV/);
+  assert.doesNotMatch(html, /DEMOHANDEL AKTIV|Coin-Kandidaten|Maximal gleichzeitige Baskets/);
+  const settings = renderToStaticMarkup(React.createElement(view.DemoControlPanel, {
+    tenantId: b.tenant_id, accountId: b.account_id, csrf: "synthetic", settings: true,
+  }));
+  assert.match(settings, /Coin-Kandidaten/);
+  assert.match(settings, /Maximal gleichzeitige Baskets/);
+  assert.match(settings, /Einstellungen speichern/);
+  assert.doesNotMatch(settings, /Demo-Start anfordern|Pausieren/);
+});
+
+test("saving coin and basket preferences retains an existing start and never creates a new one", async t => {
+  const { store } = await fixture(t);
+  const save = (expected_revision: number, binding = b) => store.change(binding,
+    { expected_revision, action: "configure", basket_limit: 5, assets: ["ETHUSDT"] }, NOW + expected_revision, async () => {});
+
+  const initial = await save(0);
+  assert.equal(initial.status, "paused");
+  assert.equal(initial.basket_limit, 5);
+  const running = await store.change(b, { ...request(1), basket_limit: initial.basket_limit, assets: initial.assets },
+    NOW + 1, async () => {});
+  const configured = await save(2);
+  assert.equal(configured.status, "start_requested");
+  assert.equal(configured.requested_at, running.requested_at);
+  await assert.rejects(save(2));
+  const changed = { ...b, storage_version: b.storage_version + 1 };
+  assert.equal((await store.summary(changed)).status, "authorization_changed");
+  assert.equal((await save(3, changed)).status, "paused");
 });

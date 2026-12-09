@@ -15,27 +15,33 @@ import { parsePaperStatus, type PaperStatus } from "@/lib/paper-status-contracts
 import { parseRecoveryStatus, type RecoveryStatus } from "@/lib/futures-recovery-contracts";
 import { FuturesRecoveryPanel } from "./futures-recovery";
 import { FuturesAssetsPanel } from "./futures-paper-assets";
-import { BitgetDemoAccessPanel } from "./bitget-demo-access";
 import { parseFuturesAssets, type FuturesAssets } from "@/lib/futures-paper-assets-contracts";
 import { adminMailAvailable } from "@/lib/admin-mail-server";
 import { DemoAccountPanel } from "./demo-account";
+import { AccountNavigation } from "./account-navigation";
+import { accountNavigation } from "@/lib/account-navigation";
+import { AccountProfileForm } from "./account-profile-form";
+import { readAccountProfile } from "@/lib/account-settings-server";
 import { adminAccess, userManagementEnabled } from "@/lib/user-management-server";
 
-type DashboardSection = "overview" | "portfolio" | "journal" | "backtest" | "shield";
-type Section = DashboardSection | "admin" | "users" | "debug";
+type DashboardSection = "overview" | "portfolio" | "journal" | "backtest" | "account";
+type Section = DashboardSection | "shield" | "crypto" | "ftmo" | "admin" | "users" | "debug";
 const navigation: { label: string; href: string; section: DashboardSection }[] = [
   { label: "Übersicht", href: "/", section: "overview" },
   { label: "Portfolio", href: "/portfolio", section: "portfolio" },
   { label: "Tradingjournal", href: "/journal", section: "journal" },
   { label: "Backtests", href: "/backtests", section: "backtest" },
-  { label: "Sicherheit", href: "/security", section: "shield" },
+  { label: "Account Settings", href: "/account/settings", section: "account" },
 ];
 const titles: Record<Section, [string, string]> = {
   overview: ["Alles im Blick.", "Dein Portfolio, deine Entscheidungen und der aktuelle Forschungsstand."],
   portfolio: ["Kapital mit Überblick.", "Konten und Positionen bleiben nach Währung und Handelsmodus getrennt."],
   journal: ["Jede Entscheidung zählt.", "Protokollierte Ereignisse deiner Handelskonten."],
   backtest: ["Erst prüfen. Dann handeln.", "Strategien mit Daten und Nettokosten bewerten, bevor echtes Kapital ins Spiel kommt."],
-  shield: ["Kontrolle beginnt mit Sicherheit.", "Geschützte Anmeldung und klare Grenzen für dein Cockpit."],
+  account: ["Account Settings", "Dein Profil, deine Sitzung und die zugeordneten Konten."],
+  shield: ["Sicherheit", "Verwalte deine Anmeldung und deinen Passkey."],
+  crypto: ["Crypto Settings", "Verwalte deine Bitget-Zugänge und die Einstellungen für den Demohandel."],
+  ftmo: ["FTMO Settings", "Hier findest du künftig die Einstellungen für dein FTMO-Konto."],
   admin: ["Admin Settings", "Verwalte den Zugang zum Cockpit."],
   users: ["Benutzerverwaltung", "Lade Nutzer ein und verwalte ihre Gruppen."],
   debug: ["Admin Debug", "Prüfe das Bitget-Demokonto und den technischen BTC-Test."],
@@ -76,11 +82,11 @@ function Accounts({ accounts }: { accounts: Account[] }) {
 function Positions({ data }: { data: Overview }) {
   return <div className="table-scroll"><table><thead><tr><th>Asset</th><th>Menge</th><th>Ø Einstieg</th><th>Stufe</th></tr></thead><tbody>{data.positions.map((p) => <tr key={`${p.account_id}:${p.symbol}`}><td><strong>{p.symbol}</strong></td><td>{p.quantity}</td><td>{p.average_price}</td><td>{p.stage ?? "—"}</td></tr>)}</tbody></table></div>;
 }
-type ShellProps = { session: Session; section: Section; children: React.ReactNode; connected: boolean };
+type ShellProps = { session: Session; section: Section; children: React.ReactNode; connected: boolean; legacyAdmin?: boolean };
 
 export function Shell(props: ShellProps) {
   return userManagementEnabled() ? <GroupShell {...props} /> :
-    <ShellFrame {...props} showAdmin={props.section === "admin" || props.section === "debug"} />;
+    <ShellFrame {...props} showAdmin={!!props.legacyAdmin || props.section === "admin" || props.section === "debug"} />;
 }
 
 async function GroupShell(props: ShellProps) {
@@ -97,20 +103,20 @@ function ShellFrame({ session, section, children, connected, showAdmin }: ShellP
   return <div className="app-shell">
     <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span>
       <nav aria-label="Hauptnavigation">{links.map((n) => {
-        const icon = n.section === "users" || n.section === "debug" ? null : n.section === "admin" ? "shield" : n.section;
+        if (n.section === "account") return <AccountNavigation key={n.href} section={section} />;
+        const icon = n.section === "users" || n.section === "debug" ? null : n.section === "admin" || n.section === "shield" || n.section === "crypto" || n.section === "ftmo" ? "shield" : n.section;
         const active = n.section === section;
         return <Link key={n.href} href={n.href} className={`nav-link${icon ? "" : " admin-child"}${active ? " active" : ""}`}
           aria-current={active ? "page" : undefined}>{icon && <Icon name={icon} />}<span>{n.label}</span>
           {active && <span className="nav-active-dot" />}</Link>;
       })}</nav>
       <div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Privater Nutzerkreis</strong><p>Echtgeldhandel gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><LogoutButton csrf={session.csrf} /></div></div></aside>
-    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{links.find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><LogoutButton csrf={session.csrf} mobile /></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Zeiten: Europe/Berlin</span></footer></main></div>
+    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{[...links, ...accountNavigation].find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><LogoutButton csrf={session.csrf} mobile /></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Zeiten: Europe/Berlin</span></footer></main></div>
   </div>;
 }
 export async function DashboardPage({ section }: { section: DashboardSection }) {
   const session = await getSession();
   if (!session) return <Login />;
-  const administration = section === "shield" && !userManagementEnabled() && await adminMailAvailable(session);
   let data: Overview | null = null;
   let datasets: Dataset[] | null = null;
   let paper: PaperStatus | null = null;
@@ -170,12 +176,44 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
       if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
     }
   }
-  return <Shell session={session} section={section} connected={!!data}>
-    {section === "shield" && <BitgetDemoAccessPanel />}
-    {administration && <section className="panel"><div className="section-heading"><h2>Administration</h2></div>
-      <p className="panel-intro">Allgemeine Systemeinstellungen und geschützter E-Mail-Versand.</p>
-      <Link className="button secondary" href="/admin/settings">Systemeinstellungen öffnen</Link>
-    </section>}
+  let nickname: string | null | undefined;
+  if (section === "account" && data) {
+    try { nickname = (await readAccountProfile(session)).nickname; }
+    catch (error) {
+      if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
+    }
+  }
+  const legacyAdmin = section === "account" && !userManagementEnabled() && await adminMailAvailable(session);
+  return <Shell session={session} section={section} connected={!!data} legacyAdmin={legacyAdmin}>
+    {section === "account" && <div className="account-settings-grid">
+      <section className="panel">
+        <div className="section-heading"><h2>Deine Cockpitsitzung</h2><span className="badge">MFA BESTÄTIGT</span></div>
+        <dl className="security-list">
+          <div><dt>Angemeldet als</dt><dd>{session.displayName}</dd></div>
+          <div><dt>Sitzung gültig bis</dt><dd>{date(new Date(session.expiresAt * 1000).toISOString())}</dd></div>
+          <div><dt>Echtgeldhandel</dt><dd>Gesperrt</dd></div>
+        </dl>
+      </section>
+      <section className="panel">
+        <div className="section-heading"><h2>Bestätigte Risikoprofile</h2></div>
+        <div className="risk-grid"><article>
+          <span className="eyebrow">MT5 DEMO · FREIGABE AUSSTEHEND</span>
+          <strong>1 % täglich / 5 % initial</strong>
+          <p>0,25 % modelliertes Risiko je Idee. Maximal eine offene Idee auf getrenntem Brokerdemo.</p>
+        </article></div>
+      </section>
+      <section className="panel account-settings-wide">
+        <div className="section-heading"><h2>Zugeordnete Brokerkonten</h2></div>
+        {!data ? <p role="status">Die Kontozuordnung konnte gerade nicht geprüft werden.</p> :
+          data.accounts.length ? <Accounts accounts={data.accounts} /> : <p>Dir ist noch kein Brokerkonto zugeordnet.</p>}
+      </section>
+      <section className="panel account-settings-wide">
+        <div className="section-heading"><h2>Deine Profildaten</h2></div>
+        <p className="panel-intro">Dein Nickname wird für die spätere Community-Funktion gespeichert.</p>
+        {nickname === undefined ? <p role="status">Dein Profil ist derzeit nicht verfügbar.</p> :
+          <AccountProfileForm nickname={nickname ?? ""} csrf={session.csrf} />}
+      </section>
+    </div>}
     {!data ? <section className="panel connection-error" role="status"><Icon name="shield" size={28} /><h2>Verbindung noch nicht bestätigt</h2><p>Die geschützte API ist aktuell nicht erreichbar. Konten und Ergebnisse werden erst nach einer bestätigten Antwort angezeigt.</p><Link href={navigation.find(n => n.section === section)!.href} className="button secondary">Erneut laden</Link></section> : <>
       {recoveryPreview && <FuturesRecoveryPanel data={recovery} csrf={session.csrf} summary={section === "overview"} />}
       {basketPreview && <FuturesPaperSettingsPanel data={basketSettings} csrf={session.csrf} />}
@@ -187,10 +225,6 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
         <div className="two-column"><section className="panel"><div className="section-heading"><h2>Letzte Journaleinträge</h2><Link href="/journal">Journal <Icon name="arrow" size={16} /></Link></div><Journal data={{ ...data, journal: data.journal.slice(0, 4) }} /></section><section className="panel"><div className="section-heading"><h2>Forschungsstand</h2><Link href="/backtests">Backtests <Icon name="arrow" size={16} /></Link></div><Jobs jobs={data.jobs.slice(0, 4)} /></section></div>
       </>}
       {section === "portfolio" && <>
-        {data.accounts.length > 0 && <section className="panel">
-          <div className="section-heading"><h2>Zugeordnete Brokerkonten</h2></div>
-          <Accounts accounts={data.accounts} />
-        </section>}
         {data.positions.length > 0 && <section className="panel">
           <div className="section-heading"><h2>Gespeicherte Positionen</h2><span className="count">{data.positions.length}</span></div>
           <Positions data={data} />
@@ -201,13 +235,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
       </>}
       {section === "journal" && <section className="panel"><div className="section-heading"><h2>Dein Tradingjournal</h2><span className="count">{data.journal.length} Ereignisse</span></div><Journal data={data} /></section>}
       {section === "backtest" && <><section className="panel"><div className="section-heading"><h2>Crypto Basket prüfen</h2><span className="badge neutral">BTC / ETH · SPOT · H4</span></div><p className="panel-intro">Fünf reguläre Stufen; die manuelle Reserve bleibt im Referenzbacktest als Cash. Nachträglich ausgewählte Käufe werden nicht als automatische Leistung gerechnet.</p><BacktestForm csrf={session.csrf} datasets={datasets} /></section><section className="panel"><div className="section-heading"><h2>Angeforderte Läufe</h2><Link href="/backtests">Stand aktualisieren <Icon name="arrow" size={16} /></Link></div><Jobs jobs={data.jobs} /></section><div className="research-note"><Icon name="shield" /><p><strong>Freigabe braucht unabhängige Nachweise.</strong> Positiver Nettoertrag, Profitfaktor ≥ 1,2 und mindestens 30 geschlossene Baskets je Cryptoasset im unabhängigen Holdout. Gold wird gesondert nach Kosten- und Kausalitätsprüfung freigegeben.</p></div></>}
-      {section === "shield" && <><section className="panel"><div className="section-heading"><h2>Deine Cockpitsitzung</h2><span className="badge">MFA BESTÄTIGT</span></div><dl className="security-list"><div><dt>Nutzerkreis</dt><dd>Administrativ eingerichteter Privatpilot</dd></div><div><dt>Sitzung gültig bis</dt><dd>{date(new Date(session.expiresAt * 1000).toISOString())}</dd></div><div><dt>Echtgeldhandel</dt><dd>Gesperrt</dd></div><div><dt>Abmeldung</dt><dd>Beendet diese Cockpitsitzung. Die separate Authelia-Sitzung bleibt bestehen.</dd></div></dl></section><section className="panel"><div className="section-heading"><h2>Bestätigte Risikoprofile</h2></div><div className="risk-grid"><article><span className="eyebrow">MT5 DEMO · FREIGABE AUSSTEHEND</span><strong>1 % täglich / 5 % initial</strong><p>0,25 % modelliertes Risiko je Idee. Maximal eine offene Idee auf getrenntem Brokerdemo.</p></article></div></section></>}
       {paperPreview && <PaperStatusPanel data={paper} />}
-      {section === "shield" && <section className="panel">
-        <div className="section-heading"><h2>Bitget-Zugang</h2><span className="badge neutral">EINRICHTUNG GESPERRT</span></div>
-        <p className="panel-intro">Kontometadaten prüfen und vorgesehene Aktionen ansehen. Die zusätzliche Passkey-Bestätigung befindet sich in Umsetzung.</p>
-        <Link href="/security/credentials" className="button secondary">Zu den Kontometadaten</Link>
-      </section>}
     </>}
   </Shell>;
 }

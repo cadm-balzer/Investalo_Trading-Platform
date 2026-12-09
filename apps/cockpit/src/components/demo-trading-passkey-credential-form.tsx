@@ -14,7 +14,7 @@ const demoTradingCredentialActionLabels = { register: "Demo-Handelszugang einric
 const empty: DemoTradingCredentialBrowserSnapshot = {
   phase: "input", busy: false, message: "", preview: null, result: null,
 };
-export function DemoTradingPasskeyCredentialForm({ csrf, accounts, reloadHref = "/security/credentials/demo-trading" }: {
+export function DemoTradingPasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/settings/crypto/demo-trading" }: {
   csrf: string; accounts: DemoTradingCredentialActionMetadata[]; reloadHref?: string;
 }) {
   const [accountId, setAccountId] = useState(""), [action, setAction] = useState<DemoTradingCredentialAction | "">("");

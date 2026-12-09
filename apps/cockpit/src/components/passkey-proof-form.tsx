@@ -93,6 +93,6 @@ export function PasskeyProofForm({ csrf, accounts }: { csrf: string; accounts: C
         onClick={() => { setStart(null); setGrant(null); setMessage(""); }}>Prüfung verlassen</button>
     </div>}
     {message && <p className="form-result" role="status">{message}</p>}
-    <a href="/security/passkeys/verify" className="button secondary">Status neu laden</a>
+    <a href="/account/settings/security/verify" className="button secondary">Status neu laden</a>
   </form>;
 }
