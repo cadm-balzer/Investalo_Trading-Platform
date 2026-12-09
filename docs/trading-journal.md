@@ -32,10 +32,9 @@ beim Wechsel des Worker-Images erhalten.
 
 ## Nächste Umsetzung
 
-Die Roadmap sieht als nächsten Brokerpfad die FTMO-/MT5-Demo-Anbindung vor.
-IP-020 umfasst den ausgehenden HTTPS-Pfad vom MT5-Heimnetzhost, die
-Zuordnung von Terminal und Demokonto und den privaten Abgleich von
-Orders, Fills und Schutz. Für den XAUUSD-Pfad folgen Lotsizing und die
-Bestätigung der Risikolimits in Demo. Bitget Echtgeld hat eigene Gates für
-Kontozuordnung, Kapitalgrenze, Brokerabgleich und Freigabe.
-[Roadmap](roadmap.md#meilenstein-m1-privates-cockpit-mit-backtests-und-broker-demo)
+Auf Nutzerwunsch vom 09.12.2026 folgt zuerst der Bitget-Echtgeldpfad für
+den privaten Pilotbetrieb. Die Umsetzung beginnt mit der lesenden
+Abnahme des getrennten Echtgeldkontos. Handelsgrenzen, Widerruf und
+Brokerabgleich sind Teil der Freigabe. Die FTMO-/MT5-Demo-Anbindung
+(IP-020) folgt danach.
+[Roadmap](roadmap.md#gate-vor-live)
