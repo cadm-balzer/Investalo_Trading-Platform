@@ -54,13 +54,15 @@ class LiveOrderScope:
 
 @dataclass(frozen=True)
 class LiveMarketLimits:
+    symbol: str
     quantity_step: Decimal
     minimum_quantity: Decimal
     minimum_notional: Decimal
     market_maximum: Decimal
 
     def __post_init__(self):
-        for value in vars(self).values():
+        symbol(self.symbol)
+        for value in (self.quantity_step, self.minimum_quantity, self.minimum_notional, self.market_maximum):
             _decimal(value)
         if self.minimum_quantity > self.market_maximum:
             raise ValueError("invalid Bitget Market quantity range")
@@ -70,10 +72,10 @@ class LiveMarketLimits:
         if type(row) is not dict or row.get("symbol") != symbol(contract) or row.get("symbolStatus") != "normal":
             raise ValueError("live Bitget contract is unavailable")
         fields = ("sizeMultiplier", "minTradeNum", "minTradeUSDT", "maxMarketOrderQty")
-        return cls(*(parse.amount(row.get(field)) for field in fields))
+        return cls(contract, *(parse.amount(row.get(field)) for field in fields))
 
     def record(self):
-        return {key: _decimal(value) for key, value in vars(self).items()}
+        return {key: value if key == "symbol" else _decimal(value) for key, value in vars(self).items()}
 
 
 @dataclass(frozen=True, repr=False)
@@ -108,7 +110,8 @@ class LiveOrderCommand:
             raise ValueError("frozen live admission and revisions required")
         with localcontext() as context:
             context.prec = 160
-            if (type(self.limits) is not LiveMarketLimits or self.quantity % self.limits.quantity_step
+            if (type(self.limits) is not LiveMarketLimits or self.limits.symbol != self.symbol
+                    or self.quantity % self.limits.quantity_step
                     or self.quantity > self.limits.market_maximum):
                 raise ValueError("off-grid or oversized live Market quantity")
             if self.side == "buy" and (
@@ -135,7 +138,9 @@ class LiveOrderCommand:
     def from_record(cls, value):
         fields = dict(value)
         fields["scope"] = LiveOrderScope(**fields["scope"])
-        fields["limits"] = LiveMarketLimits(**{key: Decimal(amount) for key, amount in fields["limits"].items()})
+        fields["limits"] = LiveMarketLimits(**{
+            key: value if key == "symbol" else Decimal(value) for key, value in fields["limits"].items()
+        })
         for name in ("quantity", "before_quantity", "planning_price", "frozen_capital"):
             fields[name] = Decimal(fields[name])
         fields["expires_at"] = datetime.fromisoformat(fields["expires_at"])

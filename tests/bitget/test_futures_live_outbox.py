@@ -25,7 +25,7 @@ KEY = bytes(range(32))
 def buy(**updates):
     return replace(LiveOrderCommand(
         SCOPE, str(uuid4()), "BTCUSDT", "buy", D("0.01"), D("0"),
-        LiveMarketLimits(D("0.001"), D("0.001"), D("5"), D("220")),
+        LiveMarketLimits("BTCUSDT", D("0.001"), D("0.001"), D("5"), D("220")),
         D("10000"), D("1666.66666666"), 1, 1, "a" * 64, AT + timedelta(seconds=5),
     ), **updates)
 
@@ -79,6 +79,8 @@ class LiveOutboxTests(unittest.TestCase):
             buy(quantity=D("221"), limits=limits)
         with self.assertRaises(ValueError):
             buy(frozen_capital=D("40"))
+        with self.assertRaises(ValueError):
+            buy(limits=replace(limits, symbol="ETHUSDT"))
 
     def test_restart_after_lost_ack_only_queries_original_client_oid(self):
         order = buy()

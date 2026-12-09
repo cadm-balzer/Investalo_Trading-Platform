@@ -16,7 +16,7 @@ Seiten für laufende und teilgefüllte Orders, normale und nachlaufende
 Trigger sowie TP/SL. Die Quellen für eine Entscheidung müssen innerhalb
 desselben Fünf-Sekunden-Fensters liegen.
 
-Eigene Positionen oder Orders schließen den betroffenen Kontrakt für
+Manuelle Positionen oder Orders schließen den betroffenen Kontrakt für
 einen weiteren CBT-Start aus. Andere Kontrakte bleiben für eigene Trades
 verfügbar. Ihre Belegung kann die freie Margin und damit das Budget für
 neue CBT-Baskets reduzieren. Abweichungen bei bereits zugeordneten
