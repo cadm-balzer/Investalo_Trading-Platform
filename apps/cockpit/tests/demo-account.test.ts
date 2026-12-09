@@ -162,7 +162,7 @@ test("cross-site requests and broker failures never disclose provider details", 
   const response = await server.handleDemoAccount(request());
   assert.equal(response.status, 503); assert.doesNotMatch(await response.text(), /private broker/);
 });
-test("initial actual panel SSR offers refresh and invents no balances or positions", () => {
+test("account SSR keeps the technical inspections in the admin debug view", () => {
   const component = load("../src/components/demo-account.tsx", {
     "../lib/demo-account-contract": contract,
     "../lib/demo-startup-contract": startupContract,
@@ -174,10 +174,17 @@ test("initial actual panel SSR offers refresh and invents no balances or positio
     "../lib/demo-btc-test-contract": btcContract,
     "next/link": { default: ({ href, children }: any) => React.createElement("a", { href }, children) },
   });
-  const html = renderToStaticMarkup(React.createElement(component.DemoAccountPanel, { tenantId: id(1) }));
-  assert.match(html, /Bitget Futures-Konto|Aktualisieren/);
+  const props = { tenantId: id(1), csrf: "synthetic-csrf" };
+  const html = renderToStaticMarkup(React.createElement(component.DemoAccountPanel, props));
+  assert.match(html, /Bitget Futures-Konto/);
+  assert.match(html, /Aktualisieren/);
   assert.match(html, /werden geladen/);
-  assert.doesNotMatch(html, /50000|keine offenen|API-Key/);
+  assert.doesNotMatch(html, /50000|keine offenen|API-Key|Demo-Handelsstart vorbereiten|Ersten BTC-Test vorbereiten|BTC-Market-Demotest/);
+
+  const debug = renderToStaticMarkup(React.createElement(component.DemoAccountPanel, { ...props, debug: { marketTest: true } }));
+  assert.match(debug, /Demo-Handelsstart vorbereiten/);
+  assert.match(debug, /Ersten BTC-Test vorbereiten/);
+  assert.doesNotMatch(debug, /Bitget Futures-Konto|Offene Demo-Positionen/);
 });
 
 test("Market report preserves estimates unknown max and rejects guarantees or altered sizing", () => {

@@ -3,7 +3,8 @@
 Der Nutzer bestätigt die manuelle Vorbereitung von BTC auf isolierte Margin,
 2× und One-way. PR108 ist als `ad32086` auf main verifiziert. Der nächste
 Schritt verbindet eine frische, gezielte BTC-Kontoprüfung mit einer kleinen
-Ordervorschau im Dashboard und Portfolio.
+Ordervorschau. Im Cockpit liegt „BTC-Testvorschau“ unter
+**Admin Settings → Admin Debug**.
 
 Die Schaltfläche „BTC-Testvorschau“ zeigt BTC-Menge, Limitpreis, maximalen
 Positionswert und geschätzte Eigenkapital-Margin vor Gebühren. Das feste

@@ -51,6 +51,48 @@ test("actual admin page protects visitors and other owners; admitted admin recei
   assert.match(renderToStaticMarkup(await page.default()),/Administration/);
 });
 
+test("admin debug requires the current admin group and honours both demo flags", async t => {
+  const accountFlag = process.env.COCKPIT_DEMO_ACCOUNT_SYNC;
+  const marketFlag = process.env.COCKPIT_DEMO_BTC_MARKET_TEST;
+  t.after(() => {
+    if (accountFlag === undefined) delete process.env.COCKPIT_DEMO_ACCOUNT_SYNC;
+    else process.env.COCKPIT_DEMO_ACCOUNT_SYNC = accountFlag;
+    if (marketFlag === undefined) delete process.env.COCKPIT_DEMO_BTC_MARKET_TEST;
+    else process.env.COCKPIT_DEMO_BTC_MARKET_TEST = marketFlag;
+  });
+  const admin = { tenantId: "fixture-tenant", csrf: "synthetic-csrf" };
+  let session: typeof admin | null = null;
+  let allowed = false;
+  const page = load("../src/app/admin/settings/debug/page.tsx", {
+    "next/link": { default: ({ href, children }: any) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("404"); } },
+    "@/lib/auth": { getSession: async () => session },
+    "@/lib/admin-mail-server": { adminMailAvailable: () => assert.fail("legacy authority used with groups enabled") },
+    "@/lib/user-management-server": {
+      userManagementEnabled: () => true,
+      adminAccess: async (actual: typeof admin) => { assert.equal(actual, admin); return allowed; },
+    },
+    "@/components/dashboard": { Shell: ({ section, children }: any) => React.createElement("main", { "data-section": section }, children) },
+    "@/components/login": { Login: () => React.createElement("p", {}, "Login fixture") },
+    "@/components/demo-account": { DemoAccountPanel: ({ tenantId, csrf, debug }: any) => {
+      assert.equal(tenantId, admin.tenantId);
+      assert.equal(csrf, admin.csrf);
+      return React.createElement("p", {}, debug.marketTest ? "Market fixture" : "Debug fixture");
+    } },
+  });
+  process.env.COCKPIT_DEMO_ACCOUNT_SYNC = "0";
+  await assert.rejects(page.default(), /404/);
+  process.env.COCKPIT_DEMO_ACCOUNT_SYNC = "1";
+  assert.match(renderToStaticMarkup(await page.default()), /Login fixture/);
+  session = admin;
+  await assert.rejects(page.default(), /404/);
+  allowed = true;
+  process.env.COCKPIT_DEMO_BTC_MARKET_TEST = "0";
+  assert.match(renderToStaticMarkup(await page.default()), /data-section="debug".*Debug fixture/);
+  process.env.COCKPIT_DEMO_BTC_MARKET_TEST = "1";
+  assert.match(renderToStaticMarkup(await page.default()), /href="\/admin\/settings".*Market fixture/);
+});
+
 test("actual private admin files enforce ownership, key pin and restrictive modes",async t=>{
   const directory=await mkdtemp(join(tmpdir(),"investalo-mail-authority-"));
   t.after(()=>rm(directory,{recursive:true,force:true}));

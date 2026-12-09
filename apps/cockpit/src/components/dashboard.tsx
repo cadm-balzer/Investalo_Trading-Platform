@@ -22,7 +22,7 @@ import { DemoAccountPanel } from "./demo-account";
 import { adminAccess, userManagementEnabled } from "@/lib/user-management-server";
 
 type DashboardSection = "overview" | "portfolio" | "journal" | "backtest" | "shield";
-type Section = DashboardSection | "admin" | "users";
+type Section = DashboardSection | "admin" | "users" | "debug";
 const navigation: { label: string; href: string; section: DashboardSection }[] = [
   { label: "Übersicht", href: "/", section: "overview" },
   { label: "Portfolio", href: "/portfolio", section: "portfolio" },
@@ -38,6 +38,7 @@ const titles: Record<Section, [string, string]> = {
   shield: ["Kontrolle beginnt mit Sicherheit.", "Geschützte Anmeldung und klare Grenzen für dein Cockpit."],
   admin: ["Admin Settings", "Verwalte den Zugang zum Cockpit."],
   users: ["Benutzerverwaltung", "Lade Nutzer ein und verwalte ihre Gruppen."],
+  debug: ["Admin Debug", "Prüfe das Bitget-Demokonto und den technischen BTC-Test."],
 };
 function money(value: string | undefined, currency: string): string {
   if (value === undefined || !Number.isFinite(Number(value))) return "—";
@@ -78,7 +79,8 @@ function Positions({ data }: { data: Overview }) {
 type ShellProps = { session: Session; section: Section; children: React.ReactNode; connected: boolean };
 
 export function Shell(props: ShellProps) {
-  return userManagementEnabled() ? <GroupShell {...props} /> : <ShellFrame {...props} showAdmin={false} />;
+  return userManagementEnabled() ? <GroupShell {...props} /> :
+    <ShellFrame {...props} showAdmin={props.section === "admin" || props.section === "debug"} />;
 }
 
 async function GroupShell(props: ShellProps) {
@@ -86,12 +88,22 @@ async function GroupShell(props: ShellProps) {
 }
 
 function ShellFrame({ session, section, children, connected, showAdmin }: ShellProps & { showAdmin: boolean }) {
-  const links: { label: string; href: string; section: Section }[] = showAdmin ? [...navigation,
-    { label: "Admin Settings", href: "/admin/settings", section: "admin" },
-    { label: "Benutzerverwaltung", href: "/admin/settings/users", section: "users" },
-  ] : navigation;
+  const links: { label: string; href: string; section: Section }[] = [...navigation];
+  if (showAdmin) {
+    links.push({ label: "Admin Settings", href: "/admin/settings", section: "admin" });
+    if (userManagementEnabled()) links.push({ label: "Benutzerverwaltung", href: "/admin/settings/users", section: "users" });
+    if (process.env.COCKPIT_DEMO_ACCOUNT_SYNC === "1") links.push({ label: "Admin Debug", href: "/admin/settings/debug", section: "debug" });
+  }
   return <div className="app-shell">
-    <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span><nav aria-label="Hauptnavigation">{links.map((n) => <Link key={n.href} href={n.href} className={`nav-link${n.section === "users" ? " admin-child" : ""}${n.section === section ? " active" : ""}`} aria-current={n.section === section ? "page" : undefined}>{n.section !== "users" && <Icon name={n.section === "admin" ? "shield" : n.section} />}<span>{n.label}</span>{n.section === section && <span className="nav-active-dot" />}</Link>)}</nav><div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Privater Nutzerkreis</strong><p>Echtgeldhandel gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><LogoutButton csrf={session.csrf} /></div></div></aside>
+    <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span>
+      <nav aria-label="Hauptnavigation">{links.map((n) => {
+        const icon = n.section === "users" || n.section === "debug" ? null : n.section === "admin" ? "shield" : n.section;
+        const active = n.section === section;
+        return <Link key={n.href} href={n.href} className={`nav-link${icon ? "" : " admin-child"}${active ? " active" : ""}`}
+          aria-current={active ? "page" : undefined}>{icon && <Icon name={icon} />}<span>{n.label}</span>
+          {active && <span className="nav-active-dot" />}</Link>;
+      })}</nav>
+      <div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Privater Nutzerkreis</strong><p>Echtgeldhandel gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><LogoutButton csrf={session.csrf} /></div></div></aside>
     <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{links.find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><LogoutButton csrf={session.csrf} mobile /></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Zeiten: Europe/Berlin</span></footer></main></div>
   </div>;
 }
@@ -169,8 +181,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
       {basketPreview && <FuturesPaperSettingsPanel data={basketSettings} csrf={session.csrf} />}
       {assetsPreview && <FuturesAssetsPanel data={futuresAssets} />}
       {demoAccounts && ["overview", "portfolio"].includes(section) &&
-        <DemoAccountPanel tenantId={session.tenantId} csrf={session.csrf}
-          marketTest={process.env.COCKPIT_DEMO_BTC_MARKET_TEST === "1"} />}
+        <DemoAccountPanel tenantId={session.tenantId} csrf={session.csrf} />}
       {section === "overview" && <>
         <div className="overview-banner"><div><span className="eyebrow">DEIN ERSTER SCHRITT</span><h2>Nachweise statt Versprechen.</h2><p>BTC und ETH auf H4. Gold auf H1/M15.</p><Link href="/backtests" className="text-link">Zur Strategieforschung <Icon name="arrow" size={17} /></Link></div><div className="banner-icon" aria-hidden="true"><Icon name="globe" size={82} /></div></div>
         <div className="two-column"><section className="panel"><div className="section-heading"><h2>Letzte Journaleinträge</h2><Link href="/journal">Journal <Icon name="arrow" size={16} /></Link></div><Journal data={{ ...data, journal: data.journal.slice(0, 4) }} /></section><section className="panel"><div className="section-heading"><h2>Forschungsstand</h2><Link href="/backtests">Backtests <Icon name="arrow" size={16} /></Link></div><Jobs jobs={data.jobs.slice(0, 4)} /></section></div>
