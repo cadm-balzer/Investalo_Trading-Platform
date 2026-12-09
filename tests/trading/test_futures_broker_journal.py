@@ -18,6 +18,8 @@ from investalo_trading.futures_broker_journal import (
     BrokerEntryJournal, BrokerSubmissionUnknown, VERSION,
 )
 from investalo_trading.futures_ledger import LedgerMark
+from investalo_trading.futures_broker_trade_view import BrokerTradeView
+from investalo_trading.futures_broker_funding import milliseconds
 from investalo_trading.futures_replay_journal import JournalCommitUnknown
 from test_futures_broker_entries import receipt
 from test_futures_capital_h1 import h1_start
@@ -135,6 +137,28 @@ class BrokerJournalTests(unittest.TestCase):
                 self.assertEqual(journal.state.book.signal.economic.ledger.baskets[0].entry_fees, D(".007"))
                 prepare(journal, symbol="SYNTH1")
                 self.assertEqual(journal.state.book.pending.assessment.capital.stage, 1)
+
+    def test_trade_projection_replays_one_confirmed_native_execution(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "basket"
+            projection = BrokerTradeView()
+            with ready(create(path, trade_view=projection)) as journal:
+                prepare(journal)
+                attempt(journal)
+                self.assertEqual(projection.fills, [])
+                evidence = replace(receipt(journal.state.book, at=journal.state.as_of, price="97.123", fee="-.007"),
+                    native_order_digest="e"*64, native_updated_ms=milliseconds(journal.state.as_of))
+                observe(journal, evidence)
+                expected, anchor = journal.checkpoint()
+                self.assertFalse(projection.failed)
+                self.assertEqual(len(projection.fills), 1)
+                self.assertEqual(projection.fills[0]["price"], "97.123")
+                self.assertEqual(projection.fills[0]["fee"], "-0.007")
+                self.assertFalse(projection.fills[0]["closes_cycle"])
+            replay = BrokerTradeView()
+            with restore(path, anchor, trade_view=replay) as journal:
+                self.assertEqual(journal.checkpoint(), (expected, anchor))
+                self.assertEqual(replay.fills, projection.fills)
 
     def test_restart_before_attempt_preserves_exact_preparation_then_can_attempt_once(self):
         with TemporaryDirectory() as directory:

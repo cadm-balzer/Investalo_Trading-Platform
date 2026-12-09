@@ -18,10 +18,11 @@ import { FuturesAssetsPanel } from "./futures-paper-assets";
 import { parseFuturesAssets, type FuturesAssets } from "@/lib/futures-paper-assets-contracts";
 import { adminMailAvailable } from "@/lib/admin-mail-server";
 import { DemoAccountPanel } from "./demo-account";
-import { AccountNavigation } from "./account-navigation";
+import { AccountNavigation, SettingsNavigation } from "./account-navigation";
 import { accountNavigation } from "@/lib/account-navigation";
 import { AccountProfileForm } from "./account-profile-form";
 import { readAccountProfile } from "@/lib/account-settings-server";
+import { parseTradePage, tradeStatuses, tradeSides, type Trade } from "@/lib/trading-journal-contract";
 import { adminAccess, userManagementEnabled } from "@/lib/user-management-server";
 
 type DashboardSection = "overview" | "portfolio" | "journal" | "backtest" | "account";
@@ -36,7 +37,7 @@ const navigation: { label: string; href: string; section: DashboardSection }[] =
 const titles: Record<Section, [string, string]> = {
   overview: ["Alles im Blick.", "Dein Portfolio, deine Entscheidungen und der aktuelle Forschungsstand."],
   portfolio: ["Kapital mit Überblick.", "Konten und Positionen bleiben nach Währung und Handelsmodus getrennt."],
-  journal: ["Jede Entscheidung zählt.", "Protokollierte Ereignisse deiner Handelskonten."],
+  journal: ["Tradingjournal", "Bestätigte Systemtrades und eigene Einträge."],
   backtest: ["Erst prüfen. Dann handeln.", "Strategien mit Daten und Nettokosten bewerten, bevor echtes Kapital ins Spiel kommt."],
   account: ["Account Settings", "Dein Profil, deine Sitzung und die zugeordneten Konten."],
   shield: ["Sicherheit", "Verwalte deine Anmeldung und deinen Passkey."],
@@ -69,6 +70,17 @@ function Journal({ data }: { data: Overview }) {
   if (!data.journal.length) return <Empty title="Noch keine Journaleinträge" icon="journal">Für deine Handelskonten liegen hier noch keine Ereignisse vor.</Empty>;
   return <div className="journal-list">{data.journal.map((entry) => <article className="journal-row" key={entry.id}><div className="timeline-dot" /><div><span className="eyebrow">{entry.event_type}</span><p>{entry.message ?? "Handelsereignis protokolliert."}</p><small>{date(entry.created_at)}{entry.symbol ? ` · ${entry.symbol}` : ""}</small></div></article>)}</div>;
 }
+function RecentTrades({ trades }: { trades: Trade[] }) {
+  if (!trades.length) return <Empty title="Noch keine Trades erfasst" icon="journal">
+    Bestätigte Systemtrades und eigene Einträge erscheinen im Tradingjournal.
+  </Empty>;
+  return <div className="journal-list">{trades.map(trade => <article className="journal-row" key={trade.id}>
+    <div className="timeline-dot" />
+    <div><strong>{trade.symbol} · {tradeSides[trade.side]}</strong>
+      <p>{tradeStatuses[trade.status]} · {trade.quantity.replace(".", ",")} @ {trade.price.replace(".", ",")} {trade.currency}</p>
+      <small>{date(trade.executed_at)}</small></div>
+  </article>)}</div>;
+}
 function Accounts({ accounts }: { accounts: Account[] }) {
   const modes: Record<string, string> = { bitget_demo: "Bitget Demo", mt5_demo: "MT5 Demo", read_only: "Lesezugriff" };
   return <div className="account-grid">{accounts.map((account) => <article key={account.id} className="account-card">
@@ -94,24 +106,23 @@ async function GroupShell(props: ShellProps) {
 }
 
 function ShellFrame({ session, section, children, connected, showAdmin }: ShellProps & { showAdmin: boolean }) {
-  const links: { label: string; href: string; section: Section }[] = [...navigation];
-  if (showAdmin) {
-    links.push({ label: "Admin Settings", href: "/admin/settings", section: "admin" });
-    if (userManagementEnabled()) links.push({ label: "Benutzerverwaltung", href: "/admin/settings/users", section: "users" });
-    if (process.env.COCKPIT_DEMO_ACCOUNT_SYNC === "1") links.push({ label: "Admin Debug", href: "/admin/settings/debug", section: "debug" });
-  }
+  const admin = { label: "Admin Settings", href: "/admin/settings", section: "admin" };
+  const adminLinks = [
+    ...(userManagementEnabled() ? [{ label: "Benutzerverwaltung", href: "/admin/settings/users", section: "users" }] : []),
+    ...(process.env.COCKPIT_DEMO_ACCOUNT_SYNC === "1" ? [{ label: "Admin Debug", href: "/admin/settings/debug", section: "debug" }] : []),
+  ];
   return <div className="app-shell">
     <aside className="sidebar"><Link href="/" className="brand-link" aria-label="Investalo Übersicht"><Brand /></Link><span className="sidebar-subtitle">TRADING COCKPIT</span>
-      <nav aria-label="Hauptnavigation">{links.map((n) => {
+      <nav aria-label="Hauptnavigation">{navigation.map((n) => {
         if (n.section === "account") return <AccountNavigation key={n.href} section={section} />;
-        const icon = n.section === "users" || n.section === "debug" ? null : n.section === "admin" || n.section === "shield" || n.section === "crypto" || n.section === "ftmo" ? "shield" : n.section;
         const active = n.section === section;
-        return <Link key={n.href} href={n.href} className={`nav-link${icon ? "" : " admin-child"}${active ? " active" : ""}`}
-          aria-current={active ? "page" : undefined}>{icon && <Icon name={icon} />}<span>{n.label}</span>
+        return <Link key={n.href} href={n.href} className={`nav-link${active ? " active" : ""}`}
+          aria-current={active ? "page" : undefined}><Icon name={n.section} /><span>{n.label}</span>
           {active && <span className="nav-active-dot" />}</Link>;
-      })}</nav>
+      })}
+      {showAdmin && <SettingsNavigation menu={admin} items={adminLinks} section={section} />}</nav>
       <div className="sidebar-bottom"><div className="pilot-card"><Icon name="shield" /><strong>Privater Nutzerkreis</strong><p>Echtgeldhandel gesperrt.</p></div><div className="user-block"><span className="avatar">{session.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{session.displayName}</strong><small>{session.tenantName}</small></div><LogoutButton csrf={session.csrf} /></div></div></aside>
-    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{[...links, ...accountNavigation].find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><LogoutButton csrf={session.csrf} mobile /></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Zeiten: Europe/Berlin</span></footer></main></div>
+    <div className="main-column"><header className="topbar"><div className="breadcrumb">Cockpit <span>/</span> <strong>{[...navigation, ...accountNavigation, ...(showAdmin ? [admin, ...adminLinks] : [])].find(n => n.section === section)?.label}</strong></div><div className="topbar-status"><span className={`connection ${connected ? "" : "disconnected"}`}><span className="status-dot" />{connected ? "API verbunden" : "API nicht verfügbar"}</span><LogoutButton csrf={session.csrf} mobile /></div></header><main className="content"><div className="page-heading"><span className="eyebrow">DEIN INVESTALO COCKPIT</span><h1>{titles[section][0]}</h1><p>{titles[section][1]}</p></div>{children}<footer className="dashboard-footer"><span>Zeiten: Europe/Berlin</span></footer></main></div>
   </div>;
 }
 export async function DashboardPage({ section }: { section: DashboardSection }) {
@@ -176,6 +187,14 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
       if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
     }
   }
+  let latestTrades: Trade[] | null = null;
+  if (section === "overview" && data) {
+    try {
+      latestTrades = parseTradePage(await apiRequest<unknown>(session, "/v1/trading-journal"), session.tenantId).entries.slice(0, 4);
+    } catch (error) {
+      if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
+    }
+  }
   let nickname: string | null | undefined;
   if (section === "account" && data) {
     try { nickname = (await readAccountProfile(session)).nickname; }
@@ -222,7 +241,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
         <DemoAccountPanel tenantId={session.tenantId} csrf={session.csrf} />}
       {section === "overview" && <>
         <div className="overview-banner"><div><span className="eyebrow">DEIN ERSTER SCHRITT</span><h2>Nachweise statt Versprechen.</h2><p>BTC und ETH auf H4. Gold auf H1/M15.</p><Link href="/backtests" className="text-link">Zur Strategieforschung <Icon name="arrow" size={17} /></Link></div><div className="banner-icon" aria-hidden="true"><Icon name="globe" size={82} /></div></div>
-        <div className="two-column"><section className="panel"><div className="section-heading"><h2>Letzte Journaleinträge</h2><Link href="/journal">Journal <Icon name="arrow" size={16} /></Link></div><Journal data={{ ...data, journal: data.journal.slice(0, 4) }} /></section><section className="panel"><div className="section-heading"><h2>Forschungsstand</h2><Link href="/backtests">Backtests <Icon name="arrow" size={16} /></Link></div><Jobs jobs={data.jobs.slice(0, 4)} /></section></div>
+        <div className="two-column"><section className="panel"><div className="section-heading"><h2>{latestTrades ? "Letzte Trades" : "Letzte Handelsereignisse"}</h2><Link href="/journal">Journal <Icon name="arrow" size={16} /></Link></div>{latestTrades ? <RecentTrades trades={latestTrades} /> : <Journal data={{ ...data, journal: data.journal.slice(0, 4) }} />}</section><section className="panel"><div className="section-heading"><h2>Forschungsstand</h2><Link href="/backtests">Backtests <Icon name="arrow" size={16} /></Link></div><Jobs jobs={data.jobs.slice(0, 4)} /></section></div>
       </>}
       {section === "portfolio" && <>
         {data.positions.length > 0 && <section className="panel">

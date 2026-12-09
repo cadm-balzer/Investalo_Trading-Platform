@@ -139,6 +139,7 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     "./account-profile-form": { AccountProfileForm: () => null },
     "@/lib/account-navigation": { accountNavigation: [] },
     "@/lib/account-settings-server": { readAccountProfile: async () => ({ nickname: null }) },
+    "@/lib/trading-journal-contract": { parseTradePage: () => { throw new Error("No trading journal in this fixture"); } },
     "@/lib/futures-paper-assets-contracts": contracts,
     "@/lib/futures-paper-settings-contracts": {}, "@/lib/paper-status-contracts": {}, "@/lib/futures-recovery-contracts": {},
   });

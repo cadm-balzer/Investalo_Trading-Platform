@@ -36,6 +36,20 @@ export default async function Page() {
   }
   return <Shell session={session} section="crypto" connected={accounts !== null}>
     <Link href="/account/settings" className="detail-back">← Account Settings</Link>
+    <section className="panel">
+      <details className="settings-guide">
+        <summary>Crypto-Handel einrichten</summary>
+        <p className="panel-intro">Mit Bitget Demo kannst du die Strategie im Demokonto ausführen und ihre Trades im Tradingjournal verfolgen.</p>
+        <ol>
+          <li>Richte unter <Link href="/account/settings/security">Sicherheit</Link> deinen Cockpit-Passkey ein.</li>
+          <li>Erstelle in Bitget im Demo-Modus einen API-Schlüssel mit Futures- und Spot-Handelsrechten. Entziehe Auszahlungs- und Transferrechte.</li>
+          <li>Hinterlege Schlüssel, Secret und Passphrase unter <Link href="/account/settings/crypto/demo-trading">Demo-Handelsschlüssel verwalten</Link> und bestätige mit deinem Passkey.</li>
+          <li>Wähle unten die Coin-Kandidaten und das Basket-Limit und speichere deine Einstellungen.</li>
+          <li>Fordere im <Link href="/portfolio">Portfolio</Link> den Demo-Start an. Dort siehst du den Status und kannst den Handel pausieren.</li>
+        </ol>
+        <p className="panel-intro">Für Echtgeld sind ein eigener Schlüssel, eigene Risikolimits und eine separate Handelsfreigabe erforderlich.</p>
+      </details>
+    </section>
     <BitgetDemoAccessPanel />
     <section className="panel" id="demo-settings">
       <div className="section-heading"><h2>Bitget-Demohandel</h2></div>

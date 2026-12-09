@@ -77,3 +77,15 @@
 .account-settings-grid .security-list>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .account-settings-wide{grid-column:1/-1}
 @media(max-width:1100px){.account-settings-grid{grid-template-columns:minmax(0,1fr)}}
+
+.settings-guide summary{cursor:pointer;font-size:15px;font-weight:600}
+.settings-guide ol{padding-left:22px;font-size:12px;line-height:1.7}
+.settings-guide li{padding:4px 0}
+.settings-guide a{text-decoration:underline;text-underline-offset:2px}
+
+.journal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px;margin:15px 0;padding:0;border:0;min-width:0}
+.journal-field{display:flex;min-width:0;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.journal-field input,.journal-field select{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:#f8fafc;color:var(--ink);padding:10px;font:inherit}
+.journal-field small,.trading-journal td small{display:block;font-size:10px;color:var(--muted)}
+.journal-actions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.trading-journal .journal-note{white-space:normal;min-width:110px;max-width:250px;overflow-wrap:anywhere}
