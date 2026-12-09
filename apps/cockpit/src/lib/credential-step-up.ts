@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { getBoundSession, type Session } from "./auth.ts";
 import { apiRequest } from "./backend.ts";
 import { getConfig, type Config } from "./config.ts";
-import { parseOverview } from "./contracts.ts";
+import { parseOverview, type Overview } from "./contracts.ts";
 import { canonicalUuid, parseCredentialActionMetadata, deriveActionTarget, type CredentialAction, type CredentialActionMetadata } from "./credential-action-contracts.ts";
 import { EncryptedStore } from "./store.ts";
 import { randomToken, sameSecret, signedState, validState } from "./security.ts";
@@ -26,9 +26,9 @@ export async function getCredentialMetadata(session: Principal & { tenantId: str
   return parseCredentialActionMetadata(candidate, { tenantId: session.tenantId, accountId, authEpoch: session.authEpoch });
 }
 
-export async function listCredentialMetadata(session: Session): Promise<CredentialActionMetadata[]> {
-  const overview = parseOverview(await apiRequest<unknown>(session, "/v1/overview"), session.tenantId);
-  if (overview.accounts.length > 50) throw new Error("STEP_UP_REJECTED");
+export async function listCredentialMetadata(session: Session, snapshot?: Overview): Promise<CredentialActionMetadata[]> {
+  const overview = snapshot ?? parseOverview(await apiRequest<unknown>(session, "/v1/overview"), session.tenantId);
+  if (overview.tenant_id !== session.tenantId || overview.accounts.length > 50) throw new Error("STEP_UP_REJECTED");
   const accounts: CredentialActionMetadata[] = [];
   for (const account of overview.accounts) {
     if (account.mode !== "read_only") continue;

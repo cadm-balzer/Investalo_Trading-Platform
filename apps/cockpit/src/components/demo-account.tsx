@@ -77,7 +77,7 @@ export function DemoAccountPanel({ tenantId, csrf, debug }: { tenantId: string; 
     {busy ? "Wird aktualisiert …" : "Aktualisieren"}</button>;
   const accountStatus = error ? <p role="status">{error}
     {data && !debug && " Der zuletzt empfangene Stand bleibt sichtbar."}
-    {" "}<Link href="/security/credentials/demo-trading">Zugang prüfen</Link></p> :
+    {" "}<Link href="/account/settings/crypto/demo-trading">Zugang prüfen</Link></p> :
     !data ? <p role="status">Demo-Kontodaten werden geladen …</p> : null;
 
   if (debug) return <section className="panel">

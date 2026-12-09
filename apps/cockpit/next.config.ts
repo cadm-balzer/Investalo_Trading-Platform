@@ -4,6 +4,13 @@ const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   experimental: { cpus: 1 },
+  async redirects() {
+    return [
+      { source: "/security", destination: "/account/settings/security", permanent: true },
+      { source: "/security/passkeys/:path*", destination: "/account/settings/security/:path*", permanent: true },
+      { source: "/security/credentials/:path*", destination: "/account/settings/crypto/:path*", permanent: true },
+    ];
+  },
   async headers() {
     return [{
       source: "/:path*",

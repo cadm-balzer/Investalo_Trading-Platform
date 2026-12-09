@@ -14,7 +14,7 @@ const demoCredentialActionLabels = { register: "Demo-Lesezugang einrichten", rev
 const empty: DemoCredentialBrowserSnapshot = {
   phase: "input", busy: false, message: "", preview: null, result: null,
 };
-export function DemoPasskeyCredentialForm({ csrf, accounts, reloadHref = "/security/credentials/demo" }: {
+export function DemoPasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/settings/crypto/demo" }: {
   csrf: string; accounts: DemoCredentialActionMetadata[]; reloadHref?: string;
 }) {
   const [accountId, setAccountId] = useState(""), [action, setAction] = useState<DemoCredentialAction | "">("");

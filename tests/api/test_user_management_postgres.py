@@ -141,3 +141,73 @@ def test_admin_groups_invitation_and_tenant_isolation(setup):
          payload={"expected_group": "admin", "group": "member"})
     assert call("/v1/admin/access") == {"allowed": False}
     assert call("/v1/overview")["accounts"][0]["name"] == "Pilot only"
+    _check_self_service(setup, {"sub": invited_subject, "tenant_id": member_tenant}, username)
+
+
+def _check_self_service(setup, admin, invited_username):
+    import time
+
+    from argon2.low_level import Type, hash_secret, verify_secret
+
+    runtime, _, _, tenant, subject, directory = setup
+    client = TestClient(create_app(runtime))
+    original_password = "original synthetic password"
+    new_password = "replacement synthetic password"
+    record = json.loads(directory.read_text())
+    record["users"]["pilot"]["password"] = hash_secret(original_password.encode(), b"synthetic salt!!",
+        time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, type=Type.ID).decode()
+    directory.write_text(json.dumps(record))
+
+    def call(path, payload=None, status=200, **claims):
+        body = json.dumps(payload).encode() if payload is not None else b""
+        method = "POST" if payload is not None else "GET"
+        authorization = token(runtime, method=method, target=path, body=body,
+            claims={"sub": subject, "tenant_id": str(tenant), "auth_epoch": 0, **claims})
+        response = client.request(method, path, headers={
+            "Authorization": "Bearer " + authorization, "Content-Type": "application/json",
+        }, content=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    profile = "/v1/account/profile"
+    login = "/v1/account/security"
+    assert client.get(profile).status_code == 401
+    assert call(profile) == {"nickname": None}
+    assert call(profile, {"nickname": "  Demo 🐱  "}) == {"nickname": "Demo 🐱"}
+    assert call(profile) == {"nickname": "Demo 🐱"}
+    assert call(profile, **admin) == {"nickname": None}
+    call(profile, {"nickname": "x", "user_id": str(uuid4())}, 422)
+    call(profile, tenant_id=str(uuid4()), status=403)
+    call(profile, sub=str(uuid4()), status=403)
+    assert call(profile, {"nickname": None}) == {"nickname": None}
+
+    assert call(login, {"username": "pilot"}) == {"email": "pilot@example.invalid"}
+    call(login, {"username": invited_username}, 403)
+    call(login, {"username": "pilot"}, 403, **admin)
+    assert call(login, {"username": invited_username}, **admin) == {"email": "member@example.invalid"}
+    password_input = {"username": "pilot", "current_password": original_password, "password": new_password}
+    call(login + "/password", password_input, 401, oidc_auth_time=int(time.time()) - 901)
+    call(login + "/password", {**password_input, "current_password": "wrong"}, 403)
+    before = call(login + "/email/request", {"username": "pilot",
+        "current_password": original_password, "email": "new@example.invalid"})
+    assert call(login + "/password", password_input) == {"ok": True}
+    assert call(login, {"username": "pilot"}) == {"email": "pilot@example.invalid"}
+    email_input = {"username": "pilot", "email": "new@example.invalid", **before}
+    call(login + "/email/confirm", email_input, 409)
+    before = call(login + "/email/request", {"username": "pilot",
+        "current_password": new_password, "email": "new@example.invalid"})
+    invitation = call("/v1/admin/invitations", {"name": "Reserved", "email": "NEW@example.invalid", "group": "member"}, 201, **admin)
+    call(login + "/email/confirm", {**email_input, **before}, 409)
+    invitation_id = next(row["id"] for row in call("/v1/admin/users", **admin)["invitations"]
+                         if row["email"] == "NEW@example.invalid")
+    revoke = f"/v1/admin/invitations/{invitation_id}/revoke"
+    assert client.post(revoke, headers={"Authorization": "Bearer " + token(runtime, method="POST",
+        target=revoke, claims={**admin, "auth_epoch": 0})}).status_code == 200
+    assert len(invitation["token"]) == 43
+    assert call(login + "/email/confirm", {**email_input, **before}) == {"email": "new@example.invalid"}
+    call(login + "/email/confirm", {**email_input, **before}, 409)
+    assert any(user["email"] == "new@example.invalid" for user in call("/v1/admin/users", **admin)["users"])
+    assert call(login, {"username": "pilot"}) == {"email": "new@example.invalid"}
+    final_user = json.loads(directory.read_text())["users"]["pilot"]
+    assert verify_secret(final_user["password"].encode(), new_password.encode(), Type.ID)
+    assert directory.stat().st_mode & 0o777 == 0o640

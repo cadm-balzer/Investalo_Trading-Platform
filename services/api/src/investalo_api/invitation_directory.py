@@ -48,11 +48,15 @@ def install_identity(directory: Path, account: dict, password_hash: str) -> None
         raise ValueError("Invalid invitation identity")
     document = read_identities(directory)
     assert_email_available(document, account["email"], username)
-    path = directory / "users.json"
     document["users"][username] = {
         "disabled": False, "displayname": account["name"], "email": account["email"],
         "password": password_hash, "groups": [],
     }
+    write_identities(directory, document)
+
+
+def write_identities(directory: Path, document: dict) -> None:
+    path = directory / "users.json"
     contents = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode()
     if len(contents) > MAX_DIRECTORY_BYTES:
         raise ValueError("Identity file capacity reached")

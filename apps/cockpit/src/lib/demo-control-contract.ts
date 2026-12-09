@@ -4,8 +4,9 @@ import { DEMO_SIGNAL_SYMBOLS as SYMBOLS } from "./demo-signals-contract.ts";
 import { parseDemoBaskets, type DemoBaskets } from "./demo-basket-contract.ts";
 
 export const DEMO_START_CONFIRMATION = "H1-Demohandel mit 2× isoliert anfordern";
+export type DemoControlAction = "start" | "pause" | "configure";
 export type DemoControlInput = {
-  expected_revision: number; action: "start" | "pause"; basket_limit: number; assets: string[];
+  expected_revision: number; action: DemoControlAction; basket_limit: number; assets: string[];
 };
 export type DemoControl = {
   schema: "investalo-demo-h1-control/1"; tenant_id: string; account_id: string;
@@ -27,9 +28,9 @@ export function parseControlInput(value: unknown): DemoControlInput {
   const v = exactObject(value, ["expected_revision", "action", "basket_limit", "assets", "confirmation"]);
   if (!Number.isSafeInteger(v.expected_revision) || (v.expected_revision as number) < 0 ||
     (v.expected_revision as number) >= Number.MAX_SAFE_INTEGER ||
-    !["start", "pause"].includes(v.action as string) ||
-    v.confirmation !== (v.action === "start" ? DEMO_START_CONFIRMATION : "pause")) throw fail();
-  return { expected_revision: v.expected_revision as number, action: v.action as "start" | "pause",
+    !["start", "pause", "configure"].includes(v.action as string) ||
+    v.confirmation !== (v.action === "start" ? DEMO_START_CONFIRMATION : v.action)) throw fail();
+  return { expected_revision: v.expected_revision as number, action: v.action as DemoControlAction,
     ...controlSettings(v.basket_limit, v.assets) };
 }
 export function parseDemoControl(value: unknown, tenant: string, account: string): DemoControl {

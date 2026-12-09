@@ -147,15 +147,19 @@ export class DemoControlStore {
     try {
       const b = binding(input);
       const settings = controlSettings(request.basket_limit, request.assets);
-      if (!["start", "pause"].includes(request.action) || !Number.isSafeInteger(now) || now < 1 ||
+      if (!["start", "pause", "configure"].includes(request.action) || !Number.isSafeInteger(now) || now < 1 ||
         !Number.isSafeInteger(request.expected_revision) || request.expected_revision < 0 ||
         request.expected_revision >= Number.MAX_SAFE_INTEGER) throw fail();
       root = await this.#root();
       const previous = await this.#read(root.fd, b);
       if ((previous?.revision ?? 0) !== request.expected_revision) throw fail();
+      // Keep the persisted worker command schema and never authorize a start
+      // through settings alone, including after a key or actor change.
+      const preserved = request.action === "configure" && previous && sameBinding(previous.binding, b) ? previous : null;
+      const action = request.action === "configure" ? preserved?.action ?? "pause" : request.action;
       const next: Saved = { schema: "investalo-demo-h1-intent/1", binding: b,
-        revision: request.expected_revision + 1, action: request.action, ...settings,
-        requested_at: new Date(now * 1000).toISOString() };
+        revision: request.expected_revision + 1, action, ...settings,
+        requested_at: preserved?.action === "start" ? preserved.requested_at : new Date(now * 1000).toISOString() };
       const payload = JSON.stringify(next), wire = JSON.stringify({ payload, mac: this.#mac(payload) });
       temporary = `/proc/self/fd/${root.fd}/.${randomUUID()}.tmp`;
       const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,

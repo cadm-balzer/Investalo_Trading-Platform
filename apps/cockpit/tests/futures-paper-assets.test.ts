@@ -135,9 +135,10 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     "./paper-status": {}, "./futures-paper-settings": {}, "./futures-recovery": {},
     "./demo-account": { DemoAccountPanel: () => null },
     "./futures-paper-assets": panel,
-    "./bitget-demo-access": load("../src/components/bitget-demo-access.tsx", {
-      "next/link": { default: "a" },
-    }),
+    "./account-navigation": { AccountNavigation: () => null },
+    "./account-profile-form": { AccountProfileForm: () => null },
+    "@/lib/account-navigation": { accountNavigation: [] },
+    "@/lib/account-settings-server": { readAccountProfile: async () => ({ nickname: null }) },
     "@/lib/futures-paper-assets-contracts": contracts,
     "@/lib/futures-paper-settings-contracts": {}, "@/lib/paper-status-contracts": {}, "@/lib/futures-recovery-contracts": {},
   });
@@ -151,7 +152,7 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     assert.match(disabled, /Broker event/);
     assert.doesNotMatch(disabled, /PAPER MODUS|Archived event/);
     const portfolio = renderToStaticMarkup(await dashboard.DashboardPage({ section: "portfolio" }));
-    assert.match(portfolio, /Broker test/);
+    assert.doesNotMatch(portfolio, /Zugeordnete Brokerkonten|Broker test/);
     assert.match(portfolio, /DEMO-ASSET/);
     assert.match(portfolio, /Echtgeldhandel/);
     assert.doesNotMatch(portfolio, /Paper archive|PAPER-ASSET|PAPER MODUS/);
@@ -160,13 +161,17 @@ test("dashboard reads asset status only behind opt-in and binds parser to curren
     const enabled = renderToStaticMarkup(await dashboard.DashboardPage({ section: "overview" }));
     assert.match(enabled, /Handelsassets/);
     assert.equal(calls, 1);
-    const security = renderToStaticMarkup(await dashboard.DashboardPage({ section: "shield" }));
-    assert.match(security, /href="\/security\/credentials\/demo"/);
+    const account = renderToStaticMarkup(await dashboard.DashboardPage({ section: "account" }));
+    assert.match(account, /Deine Cockpitsitzung/);
+    assert.match(account, /Bestätigte Risikoprofile/);
+    assert.match(account, /Zugeordnete Brokerkonten/);
+    assert.match(account, /Broker test/);
+    assert.doesNotMatch(account, /Paper archive/);
     overviewUnavailable = true;
-    const disconnected = renderToStaticMarkup(await dashboard.DashboardPage({ section: "shield" }));
+    const disconnected = renderToStaticMarkup(await dashboard.DashboardPage({ section: "account" }));
     assert.match(disconnected, /Verbindung noch nicht bestätigt/);
-    assert.match(disconnected, /href="\/security\/credentials\/demo"/);
-    assert.doesNotMatch(disconnected, /type="password"/);
+    assert.match(disconnected, /Die Kontozuordnung konnte gerade nicht geprüft werden/);
+    assert.doesNotMatch(disconnected, /Broker test|type="password"/);
   } finally {
     if (previous === undefined) delete process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW;
     else process.env.COCKPIT_FUTURES_PAPER_ASSETS_PREVIEW = previous;

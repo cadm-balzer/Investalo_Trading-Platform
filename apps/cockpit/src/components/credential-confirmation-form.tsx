@@ -89,6 +89,6 @@ export function CredentialConfirmationForm({ csrf, grant }: { csrf: string; gran
     </button>
     {expired && !attempted && <p className="form-result" role="status">Die kurze Bestätigungsfrist ist abgelaufen.</p>}
     {message && <p className="form-result" role="status">{message}</p>}
-    <Link href="/security/credentials" className="button secondary">Zurück zur Kontenauswahl</Link>
+    <Link href="/account/settings/crypto" className="button secondary">Zurück zur Kontenauswahl</Link>
   </form>;
 }

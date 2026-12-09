@@ -2,19 +2,19 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { getPasskeyContext } from "@/lib/passkey-enrollment";
 import { listCredentialMetadata } from "@/lib/credential-step-up";
-import { credentialBrowserRuntimeAvailable } from "@/lib/passkey-credential-browser-server";
+import { passkeyProofPreviewEnabled } from "@/lib/passkey-action-preview";
 import { BackendError } from "@/lib/backend";
 import type { CredentialActionMetadata } from "@/lib/credential-action-contracts";
 import { Shell } from "@/components/dashboard";
 import { Login } from "@/components/login";
-import { PasskeyCredentialForm } from "@/components/passkey-credential-form";
+import { PasskeyProofForm } from "@/components/passkey-proof-form";
 
 export const dynamic = "force-dynamic";
 export default async function Page() {
   const session = await getSession();
   if (!session) return <Login />;
   let accounts: CredentialActionMetadata[] | null = null, registered = false;
-  const enabled = credentialBrowserRuntimeAvailable();
+  const enabled = passkeyProofPreviewEnabled();
   if (enabled) {
     try {
       const context = await getPasskeyContext(session);
@@ -25,15 +25,14 @@ export default async function Page() {
     }
   }
   return <Shell session={session} section="shield" connected={accounts !== null}>
-    <Link href="/security/credentials" className="detail-back">← Kontozugänge</Link>
+    <Link href="/account/settings/security" className="detail-back">← Passkey verwalten</Link>
     <section className="panel">
-      <div className="section-heading"><h2>Bitget-Zugang verbinden</h2><span className="badge neutral">LESEZUGRIFF</span></div>
-      <p className="panel-intro">Wähle dein Konto und die gewünschte Änderung. Nach der Passkey-Prüfung bestätigst du die angezeigte Kontoänderung ausdrücklich.</p>
-      {!enabled ? <p role="status">Die Kontoanbindung ist in dieser Umgebung noch nicht freigeschaltet.</p>
-        : !registered ? <p role="status">Für eine Kontoänderung benötigst du einen aktiven Passkey. Prüfe zuerst deinen Status in der Passkey-Verwaltung.</p>
-          : accounts === null ? <p role="status">Der aktuelle Kontostand ist nicht bestätigt. Lade den Status neu.</p>
-            : <PasskeyCredentialForm csrf={session.csrf} accounts={accounts} />}
-      <Link href="/security/passkeys" className="button secondary">Passkey verwalten</Link>
+      <div className="section-heading"><h2>Passkey-Bestätigung prüfen</h2><span className="badge neutral">FUNKTIONSPRÜFUNG</span></div>
+      <p className="panel-intro">Wähle ein zugeordnetes Konto und eine Aktion. Danach bestätigt dein Gerät deinen Passkey für genau diese Vorschau. Die Prüfung führt keine Kontoänderung aus.</p>
+      {!enabled ? <p role="status">Die Bestätigungsprüfung ist in dieser Umgebung noch nicht freigeschaltet.</p>
+        : !registered ? <p role="status">Für die Prüfung benötigst du einen aktiven registrierten Passkey. Prüfe zuerst den Status in der Passkey-Verwaltung.</p>
+          : accounts === null ? <p role="status">Der aktuelle Kontostand ist nicht bestätigt. Lade den Status neu, bevor du eine Prüfung beginnst.</p>
+            : <PasskeyProofForm csrf={session.csrf} accounts={accounts} />}
     </section>
   </Shell>;
 }

@@ -7,25 +7,26 @@ import { authorizationUrl, exchangeIdentity } from "./oidc.ts";
 import { apiRequest, BackendError, type Membership } from "./backend.ts";
 import type { Principal } from "./internal-token.ts";
 
-type LoginState = { expiresAt: number; startedAt: number; binding: string; nonce: string; verifier: string };
+type LoginState = { expiresAt: number; startedAt: number; binding: string; nonce: string; verifier: string; returnToSecurity?: true };
 type CurrentUser = { user: { auth_epoch: number }; memberships: Membership[] };
 export type Session = Principal & {
-  tenantId: string; authEpoch: number; expiresAt: number; displayName: string; tenantName: string; csrf: string;
+  tenantId: string; authEpoch: number; expiresAt: number; displayName: string; tenantName: string; csrf: string; loginName?: string;
 };
 
 function sessionStore(config: Config): EncryptedStore { return new EncryptedStore(`${config.stateDir}/sessions`, config.sessionSecret); }
 function loginStore(config: Config): EncryptedStore { return new EncryptedStore(`${config.stateDir}/logins`, config.sessionSecret); }
 
-export async function beginLogin(): Promise<{ authorizationUrl: string; binding: string }> {
+export async function beginLogin(returnToSecurity = false): Promise<{ authorizationUrl: string; binding: string }> {
   const config = await getConfig();
   const id = randomToken(), binding = randomToken(), nonce = randomToken(), verifier = randomToken();
   const state = signedState(id, binding, config.sessionSecret);
   const startedAt = Math.floor(Date.now() / 1000);
-  await loginStore(config).put<LoginState>(id, { binding, nonce, verifier, startedAt, expiresAt: startedAt + 300 });
+  await loginStore(config).put<LoginState>(id, { binding, nonce, verifier, startedAt, expiresAt: startedAt + 300,
+    ...(returnToSecurity ? { returnToSecurity: true } : {}) });
   return { authorizationUrl: await authorizationUrl(config, { startedAt, nonce, verifier }, state, "/api/auth/callback"), binding };
 }
 
-export async function finishLogin(state: string, code: string, binding: string): Promise<{ id: string; expiresAt: number }> {
+export async function finishLogin(state: string, code: string, binding: string): Promise<{ id: string; expiresAt: number; returnToSecurity?: true }> {
   const config = await getConfig();
   if (!validState(state, binding, config.sessionSecret) || code.length > 4096 || !code) throw new Error("CALLBACK_REJECTED");
   const attempt = await loginStore(config).consume<LoginState>(state.split(".")[0]);
@@ -54,8 +55,9 @@ export async function finishLogin(state: string, code: string, binding: string):
   await sessionStore(config).put<Session>(id, {
     ...principal, tenantId: membership.tenant_id, tenantName: membership.tenant_name,
     authEpoch: me.user.auth_epoch, displayName: identity.name, expiresAt, csrf: randomToken(),
+    ...(identity.loginName ? { loginName: identity.loginName } : {}),
   });
-  return { id, expiresAt };
+  return { id, expiresAt, ...(attempt.returnToSecurity ? { returnToSecurity: true } : {}) };
 }
 
 export async function getSession(): Promise<Session | null> {

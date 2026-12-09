@@ -26,8 +26,8 @@ export default async function Page() {
       if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
     }
   }
-  return <Shell session={session} section="shield" connected={accounts !== null}>
-    <Link href="/security/credentials" className="detail-back">← Kontozugänge</Link>
+  return <Shell session={session} section="crypto" connected={accounts !== null}>
+    <Link href="/account/settings/crypto" className="detail-back">← Kontozugänge</Link>
     <section className="panel">
       <div className="section-heading"><h2>Bitget-Demo-Zugang einrichten</h2><span className="badge neutral">{enabled ? "DEMO · LESEZUGRIFF" : "EINRICHTUNG AUSSTEHEND"}</span></div>
       {enabled && <p className="panel-intro">Wähle dein Demo-Konto und die gewünschte Änderung. Nach der Passkey-Prüfung bestätigst du die angezeigte Aktion ausdrücklich.</p>}
@@ -35,7 +35,7 @@ export default async function Page() {
         : !registered ? <p role="status">Für eine Kontoänderung benötigst du einen aktiven Passkey. Prüfe zuerst deinen Status in der Passkey-Verwaltung.</p>
           : accounts === null ? <p role="status">Der aktuelle Demo-Kontostand ist nicht bestätigt. Lade den Status neu.</p>
             : <DemoPasskeyCredentialForm csrf={session.csrf} accounts={accounts} />}
-      <Link href="/security/passkeys" className="button secondary">Passkey verwalten</Link>
+      <Link href="/account/settings/security" className="button secondary">Passkey verwalten</Link>
     </section>
   </Shell>;
 }

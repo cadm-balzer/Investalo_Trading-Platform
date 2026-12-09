@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const params = request.nextUrl.searchParams;
     if (params.getAll("state").length !== 1 || params.getAll("code").length !== 1 || params.has("error")) throw new Error("CALLBACK_REJECTED");
     const result = await finishLogin(params.get("state")!, params.get("code")!, request.cookies.get(LOGIN_COOKIE)?.value ?? "");
-    const response = NextResponse.redirect(`${config.origin}/`);
+    const response = NextResponse.redirect(`${config.origin}${result.returnToSecurity ? "/account/settings/security" : "/"}`);
     response.cookies.set(SESSION_COOKIE, result.id, { ...COOKIE_OPTIONS, maxAge: result.expiresAt - Math.floor(Date.now() / 1000) });
     response.cookies.set(LOGIN_COOKIE, "", { ...COOKIE_OPTIONS, maxAge: 0 });
     response.headers.set("Cache-Control", "no-store");

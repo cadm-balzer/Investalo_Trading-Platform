@@ -49,7 +49,7 @@ export function verifiedIdentity(
   clientId: string,
   startedAt: number,
   now = Math.floor(Date.now() / 1000),
-): { subject: string; authTime: number; expiresAt: number; name: string; amr: string[]; invitationUsername?: string } {
+): { subject: string; authTime: number; expiresAt: number; name: string; amr: string[]; invitationUsername?: string; loginName?: string } {
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255 ||
     /[\u0000-\u001f\u007f]/.test(claims.sub)) throw new Error("SUBJECT_REJECTED");
   if (typeof claims.nonce !== "string" || !sameSecret(claims.nonce, expectedNonce)) throw new Error("NONCE_REJECTED");
@@ -75,7 +75,8 @@ export function verifiedIdentity(
     expiresAt: Math.min(claims.exp as number, now + 1800),
     name: typeof claims.name === "string" ? claims.name.slice(0, 100) : "Pilotnutzer",
     ...(typeof claims.preferred_username === "string" && /^invite-[a-f0-9]{32}$/.test(claims.preferred_username)
-      ? { invitationUsername: claims.preferred_username } : {}),
+      ? { invitationUsername: claims.preferred_username, loginName: claims.preferred_username } :
+      claims.preferred_username === "pilot" ? { loginName: "pilot" } : {}),
   };
 }
 

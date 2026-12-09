@@ -60,7 +60,7 @@ export function PasskeyEnrollmentForm({ csrf }: { csrf: string }) {
       {busy ? "Registrierung läuft …" : "Passkey registrieren"}
     </button>
     {message && <p className="form-result" role="status">{message}</p>}
-    <a href="/security/passkeys" className="button secondary">Status neu laden</a>
+    <a href="/account/settings/security" className="button secondary">Status neu laden</a>
     <p className="form-hint">Die Administration gibt das Ticket nach deiner E-Mail-Bestätigung aus. Dein Gerät muss den Passkey durch PIN oder Biometrie bestätigen.</p>
   </form>;
 }

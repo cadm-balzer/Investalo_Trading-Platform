@@ -93,3 +93,35 @@ Die Registrierung ist bis zum Overlay deaktiviert. Nach der ersten Einladung
 gehören sowohl die neue IdP-Datei als auch PostgreSQL und Authelias Identitätsdaten
 zur gemeinsamen Sicherung. Kontosperren und Handelsfreigaben für weitere Nutzer
 werden separat spezifiziert.
+
+## Account Settings
+
+**Account Settings** zeigt Cockpitsitzung, Risikoprofile, zugeordnete
+Brokerkonten und den privaten Nickname. Der Nickname gehört zur persönlichen
+Cockpit-Identität und wird erst durch eine spätere Community-Funktion
+veröffentlicht. Das Aufklappmenü führt zu **Sicherheit**, **Crypto Settings**
+und **FTMO Settings**.
+
+Unter **Sicherheit** ändert der Nutzer die Authelia-Login-Daten mit seiner
+MFA-Anmeldung der letzten 15 Minuten und dem bisherigen Passwort. Für eine
+neue Login-Adresse wird ein einmaliger Code an die gewünschte Adresse
+gesendet. Die Bestätigung erfolgt im selben Browser und ist bis zu zehn
+Minuten gültig, innerhalb der Frist der aktuellen MFA-Anmeldung. Die bisherige
+Adresse gilt bis zur Bestätigung. Bereits gültige Sitzungen laufen bis zu
+ihrem regulären Ablauf. Benutzername, OIDC-Identität und Passkey bleiben
+demselben Konto zugeordnet. Die Passkey-Verwaltung ist direkt auf dieser Seite.
+
+Unter **Crypto Settings** stehen die Bitget-Zugänge und die gespeicherten
+Coin-Kandidaten und das Basket-Limit des bestehenden Demo-Kontos. Speichern
+übernimmt eine bereits erteilte Startfreigabe nur bei derselben Identität und
+demselben Schlüssel. Start und Pause sind im Portfolio erreichbar. Die
+Echtgeld-Freigabe wird separat verwaltet. **FTMO Settings** zeigt den
+aktuellen Stand der Anbindung.
+
+Für eine Installation mit laufender Benutzerverwaltung Migration `023`
+mit dem dedizierten Migrationslogin einspielen. Sie legt das Profil an und
+berücksichtigt bei der E-Mail-Prüfung offene Einladungen und das vorhandene
+Authelia-Verzeichnis. Danach die getesteten API- und Cockpit-Images mit den
+bestehenden Compose-Overlays einspielen. Das Cockpit nutzt den bereits
+konfigurierten SMTP-Zugang für die Adressbestätigung. Authelia liest die
+atomar aktualisierte Nutzerdatei über den vorhandenen Watcher.
