@@ -47,7 +47,6 @@ export default async function Page() {
           <li>Wähle unten die Coin-Kandidaten und das Basket-Limit und speichere deine Einstellungen.</li>
           <li>Fordere im <Link href="/portfolio">Portfolio</Link> den Demo-Start an. Dort siehst du den Status und kannst den Handel pausieren.</li>
         </ol>
-        <p className="panel-intro"><Link href="/account/settings/crypto/live">Bitget Echtgeld einrichten</Link></p>
       </details>
     </section>
     <BitgetDemoAccessPanel />

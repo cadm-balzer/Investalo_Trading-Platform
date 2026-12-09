@@ -1,3 +1,4 @@
+import { formatLiveCapital } from "@/lib/bitget-live-capital-contract";
 import { readBitgetLiveSettings } from "@/lib/bitget-live-settings-server";
 import Link from "next/link";
 import { LogoutButton } from "./logout-button";
@@ -261,7 +262,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
             {live?.metadata.connection?.status === "active" ? "LESEZUGANG HINTERLEGT" : "EINRICHTUNG"}
           </span></div>
           {live ? <p className="panel-intro">Cockpit-Handelskapital für neue Baskets {live.capital.capital_usdt === null
-            ? "noch offen" : `${live.capital.capital_usdt.replace(".", ",")} USDT`}.</p>
+            ? "noch offen" : `${formatLiveCapital(live.capital.capital_usdt)} USDT`}.</p>
             : live === undefined && <p role="status">Die Echtgelddaten konnten nicht geladen werden.</p>}
           <p className="panel-intro">Die automatische Orderausführung erhält eine separate Freigabe.</p>
           <Link href="/account/settings/crypto/live" className="button secondary">Echtgeldeinstellungen</Link>

@@ -1,21 +1,21 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { LIVE_CAPITAL_AMOUNT, parseLiveCapital, type LiveCapital } from "../lib/bitget-live-capital-contract";
+import { formatLiveCapital, parseLiveCapital, parseLiveCapitalInput, type LiveCapital } from "../lib/bitget-live-capital-contract";
 
 export function BitgetLiveCapitalForm({ initial, tenantId, accountId, csrf }: {
   initial: LiveCapital; tenantId: string; accountId: string; csrf: string;
 }) {
   const [saved, setSaved] = useState(initial);
-  const [input, setInput] = useState(initial.capital_usdt?.replace(".", ",") ?? "");
+  const [input, setInput] = useState(initial.capital_usdt === null ? "" : formatLiveCapital(initial.capital_usdt));
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(false);
   const [message, setMessage] = useState("");
-  const amount = input.trim().replace(",", ".");
+  const amount = parseLiveCapitalInput(input);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || reload || !LIVE_CAPITAL_AMOUNT.test(amount)) return;
+    if (pending || reload || amount === null) return;
     setPending(true);
     setMessage("");
     try {
@@ -33,7 +33,7 @@ export function BitgetLiveCapitalForm({ initial, tenantId, accountId, csrf }: {
       const result = parseLiveCapital(await response.json(), tenantId, accountId);
       if (result.capital_usdt !== amount || result.revision !== saved.revision + 1) throw new Error();
       setSaved(result);
-      setInput(amount.replace(".", ","));
+      setInput(formatLiveCapital(amount));
       setMessage("Handelskapital für neue Baskets gespeichert.");
     } catch {
       setReload(true);
@@ -45,12 +45,12 @@ export function BitgetLiveCapitalForm({ initial, tenantId, accountId, csrf }: {
     <div className="form-field">
       <label htmlFor="live-cbt-capital">Cockpit-Handelskapital in USDT</label>
       <input id="live-cbt-capital" type="text" inputMode="decimal" autoComplete="off"
-        maxLength={21} required value={input} onChange={event => setInput(event.target.value)}
-        aria-describedby="live-capital-help" disabled={pending || reload} />
+        maxLength={24} required value={input} onChange={event => setInput(event.target.value)}
+        placeholder="z. B. 5.000,50" aria-describedby="live-capital-help" disabled={pending || reload} />
     </div>
     <p id="live-capital-help">Der Betrag gilt für neue CBT-Baskets. Laufende Baskets behalten ihr reserviertes Budget.
-      Mit 0 USDT planst du keine neuen Baskets.</p>
-    <button className="button" disabled={pending || reload || !LIVE_CAPITAL_AMOUNT.test(amount) ||
+      Dezimalstellen trennst du mit einem Komma. Mit 0 USDT planst du keine neuen Baskets.</p>
+    <button className="button" disabled={pending || reload || amount === null ||
       amount === saved.capital_usdt} type="submit">{pending ? "Wird gespeichert …" : "Handelskapital speichern"}</button>
     {reload && <button className="button secondary" type="button" onClick={() => location.reload()}>Stand neu laden</button>}
     <p role="status">{message}</p>
