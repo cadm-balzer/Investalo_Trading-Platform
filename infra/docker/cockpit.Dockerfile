@@ -6,7 +6,9 @@ ENV NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="--max-old-space-size=${COCKPIT_BUILD
 COPY apps/cockpit/package.json apps/cockpit/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY apps/cockpit/ ./
-RUN npm run build
+# Generate and check the route types before webpack allocates its build heap.
+RUN ./node_modules/.bin/next typegen && npm run typecheck
+RUN COCKPIT_TYPES_CHECKED=1 npm run build
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app

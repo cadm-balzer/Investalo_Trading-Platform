@@ -52,7 +52,9 @@ Als Public Domain steht "cockpit.investalo.de" zur Verfügung. Sobald Dienste pu
 Vor größeren Builds verfügbaren RAM, Swap und Plattenplatz prüfen. Builds und
 größere Tests nacheinander ausführen. Builds mit niedrigerer CPU-Priorität
 starten, wenn auf dem Server Dienste laufen. Gezielt die betroffenen Komponenten
-bauen. Das Cockpit verwendet die vorhandene Next.js-Konfiguration mit einem Worker.
+bauen. Das Cockpit verwendet einen Next.js-Worker. Der Docker-Build generiert
+und prüft zuerst die TypeScript-Routentypen und führt das Webpack-Bundling in
+einem eigenen Schritt mit aktivierter Speicheroptimierung aus.
 
 # Tools
 Es stehen aktuell folgende externe Tools zum Beispiel als Datenquellen zur Verfügung:

@@ -97,3 +97,18 @@ test("an email change uses the authenticated login, a same-browser code and one 
   assert.equal((await request(confirm)).status, 422);
   assert.equal(calls, 2);
 });
+
+test("Admin Settings shares the accessible submenu behavior", () => {
+  const { SettingsNavigation } = load("../src/components/account-navigation.tsx", {
+    "next/link": { default: ({ children, ...props }: any) => React.createElement("a", props, children) },
+    "./icons": { Icon: () => null }, "../lib/account-navigation": navigation,
+  });
+  const menu = { label: "Admin Settings", href: "/admin/settings", section: "admin" };
+  const items = [{ label: "Admin Debug", href: "/admin/settings/debug", section: "debug" }];
+  const normal = renderToStaticMarkup(React.createElement(SettingsNavigation, { section: "portfolio", menu, items }));
+  assert.match(normal, /aria-label="Admin Settings aufklappen"/);
+  assert.match(normal, /class="account-nav-children" hidden=""/);
+  const active = renderToStaticMarkup(React.createElement(SettingsNavigation, { section: "debug", menu, items }));
+  assert.match(active, /aria-label="Admin Settings einklappen"/);
+  assert.match(active, /href="\/admin\/settings\/debug"[^>]*aria-current="page"/);
+});

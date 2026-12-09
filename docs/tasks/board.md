@@ -9,6 +9,13 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft,
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
+09.12.2026: IP-014, [Tradingjournal](../trading-journal.md) produktiv mit
+Commit `0f40314`. Migration `024` nach geprüfter Sicherung installiert.
+API, Demo-Worker und Cockpit einzeln erneuert. Der Demo-Worker meldet
+`running`. Zehn native Ausführungen aus dem bestehenden Brokerjournal
+entsprechen drei aktiven und zwei abgeschlossenen Baskets. Journalroute
+und Zugriffsschutz geprüft. Als Nächstes folgt Bitget Echtgeld vor FTMO.
+
 09.12.2026: IP-008/IP-014, [Account Settings](../user-management.md#account-settings)
 mit privatem Profil, Passwort- und E-Mail-Änderung, Passkey-Verwaltung und
 Demo-Einstellungen. Der Produktionsrollout benötigt Migration `023`.

@@ -1,4 +1,5 @@
 """Private operative Demo daemon. Original signed control, native Market only."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import psycopg
+from psycopg.types.json import Jsonb
 from investalo_credentials import KEKRing
 from investalo_bitget import OwnerContext
 from investalo_bitget.futures_demo import DemoBinding, DemoRejected
@@ -22,6 +24,7 @@ from investalo_trading.futures_broker_journal import BrokerEntryJournal, _profil
 from investalo_trading.futures_replay_journal import _open
 from investalo_trading.futures_broker_bootstrap import BrokerFlatAccount
 from investalo_trading.futures_broker_view import basket_positions
+from investalo_trading.futures_broker_trade_view import BrokerTradeView
 from investalo_workers.futures_demo_h1_worker import DemoH1Worker
 from .demo_trading_runtime import configuration, ROOT, LOGIN, KEY_VERSION
 from .development_runtime import _read
@@ -98,6 +101,11 @@ class DemoH1Runtime:
         self.warmup, self.market = DemoWarmupSource(), DemoH1MarketSource()
         self.mutex = threading.Lock()
         self.last_control = None
+        self.trade_view = BrokerTradeView()
+        self.published_fills = 0
+        self.trade_retry_at = 0
+        self.trade_task = None
+        self.trade_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trade-journal")
         self.install_guard()
         if (STATE.is_symlink() or STATE.stat().st_uid != 10003 or (STATE.stat().st_mode & 0o7777) != 0o700):
             raise DemoRejected("private_worker_state_required")
@@ -116,7 +124,7 @@ class DemoH1Runtime:
             profile = _profile(original["profile"])
             self.journal = BrokerEntryJournal.restore(STATE/"basket.jsonl",
                 journal_id=UUID(original["journal_id"]), profile_digest=profile.profile_digest,
-                minimum_receipt=json.loads(wire["payload"]))
+                minimum_receipt=json.loads(wire["payload"]), trade_view=self.trade_view)
             self.attach()
 
     def install_guard(self):
@@ -198,6 +206,32 @@ class DemoH1Runtime:
         if self.journal:
             atomic(STATE/"receipt.json", self.seal(self.journal.receipt, "native-worker-receipt/1"))
 
+    def store_trades(self, rows):
+        with self.connect() as db:
+            accepted = db.execute("SELECT platform.record_demo_trade_fills(%s,%s,%s)",
+                (self.binding.account_id, self.binding.credential_ref, Jsonb(rows))).fetchone()
+            if accepted != (len(rows),):
+                raise ValueError("journal_fill_acknowledgement_unknown")
+        return len(rows)
+
+    def publish_trades(self):
+        now = time.monotonic()
+        if self.trade_task is not None:
+            if not self.trade_task.done():
+                return
+            try:
+                self.published_fills += self.trade_task.result()
+            except Exception:
+                # A retry sends the same immutable native IDs after an outage
+                # or lost acknowledgement, outside of the trading loop.
+                self.trade_retry_at = now + 30
+            self.trade_task = None
+        if self.trade_view.failed or now < self.trade_retry_at:
+            return
+        rows = self.trade_view.fills[self.published_fills:self.published_fills + 100]
+        if rows:
+            self.trade_task = self.trade_writer.submit(self.store_trades, rows)
+
     def status(self, state, detail, enabled=False):
         control = self.last_control
         if control is None:
@@ -245,7 +279,7 @@ class DemoH1Runtime:
             if evidence.account.wallet_at.replace(minute=0, second=0, microsecond=0) != self.warmup.window.end:
                 raise DemoRejected("native_initial_hour_changed")
             self.journal = BrokerEntryJournal.create_current(STATE/"basket.jsonl", profile,
-                market.trade, market.marks, evidence.account, at, journal_id=uuid4())
+                market.trade, market.marks, evidence.account, at, journal_id=uuid4(), trade_view=self.trade_view)
             self.save()
             self.attach()
         ports = self.ports(control)
@@ -277,6 +311,7 @@ def main():
             atomic(STATE/"diagnostic.json", json.dumps(diagnostic).encode())
             runtime.save()  # If the writer is uncertain, restart and replay instead of using memory.
             runtime.status("blocked", "native_check_unconfirmed")
+        runtime.publish_trades()
         time.sleep(max(.1, 6-(time.monotonic()-started)))
 
 

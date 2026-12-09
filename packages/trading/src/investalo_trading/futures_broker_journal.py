@@ -334,9 +334,10 @@ def _apply(state, command):
 class BrokerEntryJournal(CapitalReplayJournal):
     """Reuse owned file IO; own genesis/commands/context and deterministic fold."""
 
-    def __init__(self, *args, path):
+    def __init__(self, *args, path, trade_view=None):
         super().__init__(*args)
         self._lock = RLock()
+        self._trade_view = trade_view
         self._minimum_receipt = None
         self._pid = os.getpid()
         self._path = Path(path).absolute()
@@ -408,7 +409,7 @@ class BrokerEntryJournal(CapitalReplayJournal):
 
     @classmethod
     def create(cls, path, profile, initial_trade, initial_mark, at, evidence_digest, *,
-               journal_id, command_capacity=MAX_COMMANDS, initial_account=None):
+               journal_id, command_capacity=MAX_COMMANDS, initial_account=None, trade_view=None):
         header = dict(schema_version=VERSION, journal_id=str(journal_id), environment="bitget_demo",
                       profile=primitive(profile), initial_trade=primitive(initial_trade),
                       initial_mark=primitive(initial_mark), at=timestamp(at).isoformat(),
@@ -416,7 +417,7 @@ class BrokerEntryJournal(CapitalReplayJournal):
                       execution_enabled=False, initial_account=primitive(initial_account))
         state = _genesis(header)
         handle = _open(path, create=True)
-        journal = cls(handle, header, state, digest((VERSION, header)), 0, path=path)
+        journal = cls(handle, header, state, digest((VERSION, header)), 0, path=path, trade_view=trade_view)
         try:
             journal._write(header)
             directory = os.open(Path(path).parent, os.O_DIRECTORY | os.O_RDONLY)
@@ -431,14 +432,14 @@ class BrokerEntryJournal(CapitalReplayJournal):
 
     @classmethod
     def create_current(cls, path, profile, initial_trade, initial_mark, account, at, *, journal_id,
-                       command_capacity=MAX_COMMANDS):
+                       command_capacity=MAX_COMMANDS, trade_view=None):
         if type(account) is not BrokerFlatAccount:
             raise ValueError("original confirmed native flat account required")
         return cls.create(path, profile, initial_trade, initial_mark, at, account.source_digest,
-            journal_id=journal_id, command_capacity=command_capacity, initial_account=account)
+            journal_id=journal_id, command_capacity=command_capacity, initial_account=account, trade_view=trade_view)
 
     @classmethod
-    def restore(cls, path, *, journal_id, profile_digest, minimum_receipt):
+    def restore(cls, path, *, journal_id, profile_digest, minimum_receipt, trade_view=None):
         # A caller restoring an acknowledged journal must retain its external
         # receipt. Explicit None means no prefix has yet been acknowledged.
         handle = _open(path, create=False)
@@ -479,6 +480,8 @@ class BrokerEntryJournal(CapitalReplayJournal):
                 expected = digest((VERSION, head, record["command"], candidate.state_digest, sequence + 1))
                 if record["state_digest"] != candidate.state_digest or record["head"] != expected:
                     raise ValueError("basket journal replay or chain mismatch")
+                if trade_view is not None:
+                    trade_view.record(state, record["command"], candidate)
                 state, head, sequence = candidate, expected, sequence + 1
                 anchor()
             if minimum_receipt is not None and sequence < minimum_receipt["sequence"]:
@@ -487,7 +490,7 @@ class BrokerEntryJournal(CapitalReplayJournal):
             if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                     after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise ValueError("basket journal changed during full restore")
-            journal = cls(handle, header, state, head, sequence, path=path)
+            journal = cls(handle, header, state, head, sequence, path=path, trade_view=trade_view)
             journal._minimum_receipt = dict(minimum_receipt) if minimum_receipt is not None else None
             return journal
         except BaseException:
@@ -506,7 +509,10 @@ class BrokerEntryJournal(CapitalReplayJournal):
             self._write(dict(sequence=self._sequence + 1, prior_head=self._head,
                              prior_state_digest=self._state.state_digest, command=command,
                              state_digest=candidate.state_digest, head=head))
+            before = self._state
             self._state, self._head, self._sequence = candidate, head, self._sequence + 1
+            if self._trade_view is not None:
+                self._trade_view.record(before, command, candidate)
             return candidate
 
     def invoke_once(self, sender, *, expected_revision, at, order_digest,

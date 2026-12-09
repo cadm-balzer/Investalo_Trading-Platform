@@ -586,6 +586,11 @@ angepasst und die Lücke als Entscheidung sichtbar gemacht.
 
 ## Gate vor Live
 
+Der nächste Umsetzungsschritt nach dem Tradingjournal ist die
+Bitget-Echtgeldanbindung für den privaten Pilotbetrieb. Die
+FTMO-/MT5-Demo-Anbindung (IP-020) folgt gemäß Nutzerentscheidung vom 09.12.2026
+danach.
+
 Demo- und Echtgeldkonten benötigen getrennte Zugangsdaten, Freigaben und
 Orderjournale. Für den ersten Echtgeldadapter sind eine lesende Kontoabnahme,
 kontenbezogene Handelsgrenzen, ein Widerrufspfad und ein nachgewiesener
