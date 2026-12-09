@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  experimental: { cpus: 1 },
+  typescript: { ignoreBuildErrors: process.env.COCKPIT_TYPES_CHECKED === "1" },
+  experimental: { cpus: 1, webpackMemoryOptimizations: true },
   async redirects() {
     return [
       { source: "/security", destination: "/account/settings/security", permanent: true },
