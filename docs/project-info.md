@@ -47,6 +47,13 @@ Du kannst Subagents erstellen und das System vollständig nach den Anforderungen
 Als Public Domain steht "cockpit.investalo.de" zur Verfügung. Sobald Dienste public erreichbar gestellt werden müssen diese entsprechend abgesichert werden und dem neusten Stand der Technik entsprechen. Sensible Daten wie API Keys, Kundendaten, Logins müssen zwingend besonders geschützt werden!
 
 
+## Builds auf dem Entwicklungsserver
+
+Vor größeren Builds verfügbaren RAM, Swap und Plattenplatz prüfen. Builds und
+größere Tests nacheinander ausführen. Builds mit niedrigerer CPU-Priorität
+starten, wenn auf dem Server Dienste laufen. Gezielt die betroffenen Komponenten
+bauen. Das Cockpit verwendet die vorhandene Next.js-Konfiguration mit einem Worker.
+
 # Tools
 Es stehen aktuell folgende externe Tools zum Beispiel als Datenquellen zur Verfügung:
 - TradingView Essentials Abo

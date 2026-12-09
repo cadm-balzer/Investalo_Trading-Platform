@@ -28,9 +28,9 @@ Ein Ereignistest belegt Pendingabruf während letzter Konfiguration.
 Tatsächlicher vollständiger nativer Abruf jetzt erfolgreich, siehe oben.
 
 Der Nutzer bestätigt 10.000 virtuelle USDT auf dem API-Demokonto und die
-passende Anzeige im Cockpit. Die neue Schaltfläche „Startprüfung“ auf
-Dashboard und Portfolio prüft nun die Einstellungen und offenen Aufträge
-für den ersten Demo-Test. Ein Bericht aktiviert keinen Handel.
+passende Anzeige im Cockpit. Unter **Admin Settings → Admin Debug** prüft
+„Startprüfung“ die Einstellungen und offenen Aufträge für den ersten Demo-Test.
+Ein Bericht aktiviert keinen Handel.
 
 Der manuelle Abruf `GET /api/bitget-demo/account?inspection=startup`
 umgeht den numerischen Konto-Cache. Er nutzt die bestehende ursprüngliche
