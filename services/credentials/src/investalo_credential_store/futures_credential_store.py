@@ -37,6 +37,11 @@ class FuturesCredentialStore(CredentialStore):
             cursor.execute("SELECT platform.bitget_live_worker_start(%s)", (self._account,))
             return _row(cursor, 1)[0]
 
+    def worker_continuous_start(self):
+        with self._session() as cursor:
+            cursor.execute("SELECT platform.bitget_live_continuous_worker_start(%s)", (self._account,))
+            return _row(cursor, 1)[0]
+
     def worker_first_order(self):
         with self._session() as cursor:
             cursor.execute("SELECT platform.bitget_live_worker_first_order(%s)", (self._account,))

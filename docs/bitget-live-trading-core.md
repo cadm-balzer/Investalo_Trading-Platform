@@ -25,10 +25,9 @@ Manuelle Positionen oder Orders schließen den betroffenen Kontrakt für
 einen weiteren CBT-Start aus. Andere Kontrakte bleiben für eigene Trades
 verfügbar. Ihre Belegung kann die freie Margin und damit das Budget für
 neue CBT-Baskets reduzieren. Abweichungen bei bereits zugeordneten
-CBT-Positionen sperren weitere Einstiege bis zum Abgleich. Ein späterer
-Worker muss zusätzlich die Buchungen nach dem ursprünglichen
-Orderversuch und die ausschließliche Verwendung laufender CBT-Kontrakte
-prüfen.
+CBT-Positionen sperren weitere Einstiege bis zum Abgleich. Der Worker
+prüft die Buchungen anhand des gesicherten Kontostands vor dem
+Orderversuch.
 
 Das Käuferbudget begrenzt die Planung gemeinsam mit den vollständigen
 laufenden Reservierungen und der tatsächlich verfügbaren Margin. Die
@@ -87,10 +86,8 @@ Echtgeld-Füllungen veröffentlichen.
 Die erste finanzielle Abnahme umfasst dokumentierte Order- und
 Kontobuchungen. Fremde Trades im Abgleichsfenster, ungeklärte
 Umbuchungen und Funding mit fehlender unabhängiger Zuordnung bleiben
-offen. Der Pilot erfordert eine Passkey-Startfreigabe und separat
-bestätigte Konditionen für die erste echte Order gemäß
-[Live-Gate](roadmap.md#gate-vor-live). Er verwaltet einen Basket mit bis
-zu fünf Kaufstufen und seinem Ausstieg.
+offen. Eine frühere Pilotfreigabe ist weiterhin auf den ersten
+freigegebenen Auftrag begrenzt.
 
 ## Börsenseitiger Trailing-Schutz
 
@@ -105,7 +102,37 @@ Market-Order aus.
 
 Das Journal sichert Platzierung und Änderung vor dem Broker-Aufruf.
 Nach einer unklaren Antwort liest der Worker den ursprünglichen Plan
-und dessen Historie. Solange der Plan ungeklärt ist, bleibt ein weiterer
-Verkauf durch den Worker gesperrt. Der Ausstieg erscheint nach bestätigter
+und dessen Historie. Solange der Plan ungeklärt ist, bleiben weitere Worker-Orders
+gesperrt. Der Ausstieg erscheint nach bestätigter
 Börsenausführung und vollständigem Abgleich von Füllungen, Wallet und
 Buchungen im Tradingjournal.
+
+## Start, Pause und weitere Baskets
+
+Unter **Crypto Settings → Bitget Echtgeld → Automatischer Echtgeldhandel**
+wählt der Nutzer die Coin-Kandidaten und die Obergrenze von drei bis sieben
+gleichzeitigen Baskets. Eine Passkey-Bestätigung bindet die Auswahl an
+das Echtgeldkonto, dessen aktuellen Futures-Schlüssel und das freigegebene
+CBT-Handelskapital. Diese Freigabe gilt für neue H1-Orders und Folgezyklen.
+Eine Änderung der gewählten Grenzen oder des CBT-Kapitals benötigt eine
+erneute Startfreigabe. Die Reservierungen laufender Baskets bleiben an
+deren ursprüngliches Budget gebunden.
+
+Die Steuerung folgt dem Demo-Worker. Sie klärt offene Versuche und
+verwaltet Positionen und Stops vor neuen Käufen. Pause stoppt Einstiege
+und Nachkäufe. Ein komplett abgeglichener Ausstieg gibt den Platz frei.
+Ein Folgezyklus auf demselben Coin erfordert zwei passende geschlossene
+H1-Kerzen nach dem Ausstieg. Ein übernommener Orderversuch wird mit seiner
+ursprünglichen Kennung per GET weiter geprüft.
+
+Pro Kontrakt gibt es höchstens einen offenen CBT-Basket und einen eigenen
+Bitget-Stopp. Der Worker sendet pro Konto jeweils einen Market-Auftrag und
+wartet dessen Abgleich ab. Bitget kann mehrere Stopps im selben Fenster
+ausführen. Deren Zuordnung stützt sich pro Kontrakt auf den ursprünglichen
+Plan, die native Child-Order und deren Füllungen. Wallet, Positionsmargin
+und die vollständigen Börsenbuchungen werden für das gemeinsame Fenster
+geprüft und in einem Journalschritt bestätigt.
+
+Migration 031 übernimmt bestehende Freigaben mit unverändertem Umfang.
+Eine neue Startfreigabe für den Dauerbetrieb ist im Cockpit sichtbar und
+setzt eine eigene Passkey-Bestätigung voraus.

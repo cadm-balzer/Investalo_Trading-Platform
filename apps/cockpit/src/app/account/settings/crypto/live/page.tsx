@@ -38,7 +38,8 @@ export default async function Page() {
             Bei 10.000 USDT im Futures-Konto und 5.000 USDT Cockpit-Kapital plant CBT mit bis zu 5.000 USDT.
             Das übrige Guthaben bleibt für eigene Trades verfügbar.</li>
           <li>Eröffne eigene Trades nur auf Coins, für die keine CBT-Position läuft.</li>
-          <li>Den Verbindungsstatus findest du im <Link href="/portfolio">Portfolio</Link>. Die automatische Orderausführung erhält eine eigene Freigabe.</li>
+          <li>Wähle unter „Automatischer Echtgeldhandel“ die Coins und die maximale Anzahl paralleler Baskets.
+            Bestätige den Start mit deinem Passkey. Den Verbindungsstatus findest du im <Link href="/portfolio">Portfolio</Link>.</li>
         </ol>
       </details>
     </section>

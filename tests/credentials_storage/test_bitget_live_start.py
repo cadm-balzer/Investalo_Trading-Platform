@@ -204,3 +204,42 @@ def test_generic_start_finish_cannot_activate_first_order_receipt(live_start):
     with connect_as("a") as db:
         assert call(db, "worker_start", (account,))["receipt_id"] == proof["attempt_id"]
         assert call(db, "worker_first_order", (account,)) is None
+
+
+def test_continuous_start_requires_own_assertion_and_persists_demo_style_controls(live_start):
+    fixture, account, _ = live_start
+    binding = token_bytes(32)
+    symbols = ["BTCUSDT"]
+    old, auth = prepare(fixture, account, binding)
+    with pytest.raises(InsufficientPrivilege), connect_as("runtime") as db:
+        actor(db, fixture)
+        call(db, "continuous_claim", (account, old["attempt_id"], RP, binding, 0, auth))
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        claim(db, account, old["attempt_id"], binding, auth)
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        finish(db, account, old["attempt_id"], binding, auth)
+        assert call(db, "continuous_status", (account, 0, auth))["state"] == "pilot_confirmed"
+        new = call(db, "continuous_prepare", (account, 1, symbols, 4, RP, binding, token_bytes(32), auth + 90, 0, auth))
+    key = new["attempt_id"]
+    assert new["terms"]["symbols"] == symbols and new["terms"]["basket_limit"] == 4
+    with connect_as("a") as db:
+        assert call(db, "continuous_worker_start", (account,)) is None
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        assert call(db, "continuous_claim", (account, key, RP, binding, 0, auth))["terms"] == new["terms"]
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        assert call(db, "continuous_finish", (account, key, RP, binding, 0, False, clock(db), 0, auth)) == {
+            "state": "start_confirmed", "revision": 2, "receipt_id": key, "symbols": symbols, "basket_limit": 4}
+    with connect_as("a") as db:
+        receipt = call(db, "continuous_worker_start", (account,))
+        assert receipt["receipt_id"] == key and receipt["terms"]["basket_limit"] == 4
+        assert call(db, "worker_first_order", (account,)) is None
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        assert call(db, "continuous_pause", (account, 2, 0, auth)) == {
+            "state": "paused", "revision": 3, "receipt_id": None, "symbols": symbols, "basket_limit": 4}
+    with connect_as("a") as db:
+        assert call(db, "continuous_worker_start", (account,)) is None

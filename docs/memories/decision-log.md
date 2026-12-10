@@ -1,5 +1,16 @@
 # Entscheidungsprotokoll
 
+## Bitget Echtgeld im H1-Dauerbetrieb · 10.12.2026
+
+Coin-Kandidaten, Basket-Obergrenze und Start/Pause folgen der Demo-Steuerung.
+Die Echtgeldfreigabe bestätigt der Nutzer einmal mit dem Cockpit-Passkey.
+Frühere pilotgebundene Nachweise behalten ihren ursprünglichen Umfang.
+Ein abgeschlossener Basket gibt seine Reservierung frei. Weitere Zyklen
+und parallele Baskets verwenden die H1-Signale der bestehenden Strategie
+und jeweils eigene Stopps. Überlappende native Füllungen werden gemeinsam
+gegen die tatsächliche Wallet und Positionsmargin abgeglichen.
+Siehe [Bitget Echtgeld](../bitget-live-trading-core.md).
+
 ## Echtgeld-Wiederanlauf und Journal · 10.12.2026
 
 Der native Guthaben- und Positionsstand vor dem Orderversuch gehört zum

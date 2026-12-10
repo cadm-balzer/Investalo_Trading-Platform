@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from . import parse
 from .futures_demo_signals import SYMBOLS
+from .futures_live_batch import LiveRecovery, batch_origin, reconcile_live_batch
 from .futures_live_account import LiveTradingKeyAccountClient, MAX_AGE
 from .futures_live_fills import MAX_PAGES, parse_live_fill_page, reconcile_live_executions
 from .futures_live_order import LiveOrderCommand, observe_order
@@ -144,6 +145,17 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
         return self._recover_money(context, binding, command, baseline, attempted_at=attempted_at)
 
     def _recover_money(self, context, binding, command, baseline, *, attempted_at, stop_child_id=None):
+        item = self._recover_order(context, binding, command, baseline, attempted_at, stop_child_id)
+        if item is None:
+            return None
+        with self._account_reads(context, binding, command.scope) as fetch:
+            before = baseline.snapshot
+            after = self._money_snapshot(fetch, command.scope)
+            return reconcile_live_money(command, baseline, item.observation, item.execution, after,
+                self._bill_pages(fetch, before, after), attempted_at=attempted_at, now=self._now(),
+                native_stop=item.native_stop)
+
+    def _recover_order(self, context, binding, command, baseline, attempted_at, stop_child_id):
         baseline.check(command, attempted_at)
         observation, execution = self.recover_executions(context, binding, command,
             attempted_at=attempted_at, price_tick=baseline.price_tick, stop_child_id=stop_child_id)
@@ -152,16 +164,34 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
             return None
         if execution is None and (observation.state != "canceled" or observation.quantity or observation.fee != 0):
             return None
-        with self._account_reads(context, binding, command.scope) as fetch:
-            after = self._money_snapshot(fetch, command.scope)
-            start, end = baseline.snapshot.first_at, after.last_at
-            start_ms, end_ms = ((t - parse.EPOCH) // timedelta(milliseconds=1) for t in (start, end))
-            pages, cursor = [], None
-            for _ in range(MAX_BILL_PAGES):
-                response = fetch(*bills_target(start_ms, end_ms, cursor))
-                pages.append(response)
-                _, cursor, _ = parse_live_bill_page(response, start=start, end=end, now=self._now(), cursor=cursor)
-                if cursor is None:
-                    return reconcile_live_money(command, baseline, observation, execution, after, tuple(pages),
-                                                attempted_at=attempted_at, now=self._now(), native_stop=stop_child_id is not None)
-            raise ValueError("live account bills exceed the complete pagination bound")
+        return LiveRecovery(command, baseline, attempted_at, observation, execution, stop_child_id is not None)
+
+    def recover_batch(self, context, binding, scope, pending, stops, checkpoint):
+        items = []
+        if pending is not None:
+            command, baseline, attempted_at = pending
+            items.append(self._recover_order(context, binding, command, baseline, attempted_at, None))
+        for stop, history in stops:
+            stop.match(history, executed=True)
+            child = order_id(history.get("executeOrderId"))
+            items.append(self._recover_order(context, binding, stop.command, stop.baseline, stop.at, child))
+        if not items or any(item is None for item in items):
+            return None
+        before = batch_origin(items, checkpoint)
+        with self._account_reads(context, binding, scope) as fetch:
+            after = self._money_snapshot(fetch, scope)
+            results = reconcile_live_batch(tuple(items), before, after, self._bill_pages(fetch, before, after),
+                                           now=self._now())
+            return results, after
+
+    def _bill_pages(self, fetch, before, after):
+        start, end = before.first_at, after.last_at
+        start_ms, end_ms = ((t - parse.EPOCH) // timedelta(milliseconds=1) for t in (start, end))
+        pages, cursor = [], None
+        for _ in range(MAX_BILL_PAGES):
+            response = fetch(*bills_target(start_ms, end_ms, cursor))
+            pages.append(response)
+            _, cursor, _ = parse_live_bill_page(response, start=start, end=end, now=self._now(), cursor=cursor)
+            if cursor is None:
+                return tuple(pages)
+        raise ValueError("live account bills exceed the complete pagination bound")

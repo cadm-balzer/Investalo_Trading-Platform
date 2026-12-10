@@ -36,6 +36,7 @@ class LiveStartReceipt:
         if any(type(field) is not int or not 1 <= field < 2**53 for field in fields):
             raise ValueError("invalid Echtgeld approval clocks or versions")
         capital = terms["capital_usdt"]
+        symbols = terms["symbols"]
         if (type(capital) is not str or not re.fullmatch(r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,8})?", capital)
                 or Decimal(capital) <= 0
                 or terms["purpose"] != "bitget-cbt-live-start/1"
@@ -45,11 +46,13 @@ class LiveStartReceipt:
                 != (setup.capital, setup.capital_revision, setup.credential_revision, setup.storage_version)
                 or type(terms["control_revision"]) is not int or terms["control_revision"] != value["revision"] - 1
                 or type(terms["leverage"]) is not int or terms["leverage"] != 2
-                or type(terms["basket_limit"]) is not int or terms["basket_limit"] != 3
-                or terms["symbols"] != list(SYMBOLS)):
+                or type(terms["basket_limit"]) is not int or not 3 <= terms["basket_limit"] <= 7
+                or type(symbols) is not list or not 1 <= len(symbols) <= 7
+                or any(symbol not in SYMBOLS for symbol in symbols) or len(set(symbols)) != len(symbols)):
             raise ValueError("Echtgeld approval no longer matches the trading setup")
         receipt_id = UUID(value["receipt_id"])
         if value["receipt_id"] != str(receipt_id):
             raise ValueError("noncanonical Echtgeld receipt")
         return cls(receipt_id, value["revision"], account, setup.connection_id, setup.credential_revision,
-                   setup.storage_version, Decimal(capital), setup.capital_revision, value["verified_at"])
+                   setup.storage_version, Decimal(capital), setup.capital_revision, value["verified_at"],
+                   tuple(symbols), terms["basket_limit"])
