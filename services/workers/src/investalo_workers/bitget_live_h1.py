@@ -5,12 +5,13 @@ from decimal import Decimal
 from uuid import UUID
 
 from investalo_bitget.futures_demo_signals import SYMBOLS, boundary
+from investalo_bitget.futures_live_account import LiveCohortExpired
 from investalo_bitget.futures_live_order import LiveMarketLimits
 from investalo_trading.futures_signals import IndicatorParameters
 from investalo_trading.indicators import advance
 from investalo_trading.models import IndicatorState
 
-from .bitget_live_admission import assess_live_admission
+from .bitget_live_admission import assess_live_admission, wallet_margin_confirmed
 
 SIGNAL_TTL = timedelta(seconds=30)
 
@@ -85,7 +86,20 @@ class LiveH1Observer:
         if setup.connection_id is None:
             return result("waiting_for_futures_key")
         client, binding = self.account_client(setup)
-        cohorts = client.capture_contracts(binding.owner, binding, contracts=symbols)
+        try:
+            cohorts = client.capture_contracts(binding.owner, binding, contracts=symbols)
+        except LiveCohortExpired:
+            wallet, profile = client.read_startup_profile(binding.owner, binding, contract=symbols[0])
+            if self.read_setup() != setup:
+                raise ValueError("live setup changed during startup assessment") from None
+            blockers = []
+            if (profile.asset_mode, profile.position_mode) != ("single", "one_way_mode"):
+                blockers.append("unsupported_contract_mode")
+            if not wallet_margin_confirmed(wallet):
+                blockers.append("wallet_margin_unconfirmed")
+            if not blockers:
+                raise
+            return result("account_blocked", blockers=tuple((symbol, tuple(blockers)) for symbol in symbols))
         if self.read_setup() != setup:
             raise ValueError("live setup changed during startup assessment")
         blockers = []

@@ -1,4 +1,4 @@
-"""Capture a complete, fresh live account cohort with the existing read-only key."""
+"""Capture a fresh Classic USDT-M account cohort with signed GETs."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -19,6 +19,11 @@ from .signing import FUTURES_PATH
 MAX_AGE = timedelta(seconds=5)
 FUTURE_SKEW = timedelta(seconds=1)
 PAGE_LIMIT = 6
+
+
+class LiveCohortExpired(BitgetRejected):
+    def __init__(self):
+        super().__init__(ErrorCode.INVALID_RESPONSE)
 
 
 @dataclass(frozen=True, repr=False)
@@ -157,7 +162,7 @@ class ClassicLiveAccountClient(ClassicReadClient):
                 else:
                     self._wait(max(0, .11 - (self._monotonic() - last_started)))
                 if not started <= self._now() < earliest + MAX_AGE:
-                    _reject()
+                    raise LiveCohortExpired()
                 last_started = self._monotonic()
             response = self._get(path, query)
             raw, at = parse.envelope(response)
@@ -215,7 +220,7 @@ class ClassicLiveAccountClient(ClassicReadClient):
         observed = self._now()
         expires = earliest + MAX_AGE
         if not started <= observed < expires:
-            _reject()
+            raise LiveCohortExpired()
         source_hashes = tuple(hashes[key] for key in (sorted(hashes) if parallel else hashes))
         return tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, orders, mode,
                                        observed, expires, source_hashes) for mode in modes)
@@ -225,3 +230,22 @@ class LiveTradingKeyAccountClient(ClassicLiveAccountClient):
     """Reads the same live account through a previously verified Futures trading key."""
 
     _parse_identity = staticmethod(futures_trading_identity)
+
+    def read_startup_profile(self, context, binding, *, contract):
+        """Read global startup terms without treating the result as an admission cohort."""
+        symbol(contract)
+        if not self._cohort.acquire(blocking=False):
+            raise BitgetRejected(ErrorCode.LOCAL_RATE_LIMIT)
+        try:
+            started = self._now()
+            wallet = self.read_bound_usdt_futures(context, binding)
+            self._wait(.11)
+            raw, contract_at = parse.envelope(self._get(*config_target(contract)))
+            observed = self._now()
+            clocks = (started, wallet.identity.server_time, wallet.server_time, contract_at)
+            if (len(wallet.accounts) != 1 or not observed - MAX_AGE < min(clocks)
+                    or max(clocks) > observed + FUTURE_SKEW):
+                raise LiveCohortExpired()
+            return wallet.accounts[0], _contract(raw, contract)
+        finally:
+            self._cohort.release()
