@@ -1,5 +1,6 @@
 """Private crash-safe Echtgeld attempt log. No service, key provider or broker transport."""
 from datetime import datetime
+from decimal import Decimal
 import hmac
 import os
 from pathlib import Path
@@ -7,13 +8,20 @@ from threading import RLock
 
 from investalo_bitget.futures_live_account import LiveAccountCohort
 from investalo_bitget.futures_live_order import LiveOrderCommand, LiveOrderScope, canonical, digest, observe_order, sign_order
-from investalo_bitget.futures_live_settlement import LiveMoneyBaseline, LiveMoneyCancellation, LiveSettlement
+from investalo_bitget.futures_live_settlement import (
+    LiveMoneyBaseline, LiveMoneyCancellation, LiveSettlement, check_live_scope,
+)
+from investalo_trading.bitget_live_capital import LiveBasketReservation
+from investalo_trading.futures_broker_margin import native_average_matches
 from investalo_trading.futures_replay_journal import JournalCommitUnknown, _json, _open, _sha
 from investalo_trading.models import precise
+
+from .bitget_live_admission import OwnedLiveBasket, assess_live_admission
 
 SCHEMA = "investalo-bitget-live-attempts/1"
 MAX_BYTES = 4 * 1024 * 1024
 MAX_LINE = 8192
+ZERO = Decimal(0)
 
 
 class LiveOrderOutbox:
@@ -166,7 +174,51 @@ class LiveOrderOutbox:
     def settlements(self):
         with self._lock:
             self._guard()
-            return tuple(self._settlements)
+            return tuple((command, result) for command, result, _ in self._settlements)
+
+    @precise
+    def assess_admission(self, cohort, *, binding, now, capital, basket_limit):
+        """Compare native positions with settled CBT ownership and frozen budgets."""
+        with self._lock:
+            self._guard()
+            check_live_scope(self._scope, binding)
+            owned = {}
+            cycles = {}
+            for command, result, baseline in self._settlements:
+                symbol = command.symbol
+                previous = owned.get(symbol)
+                native_before = baseline.snapshot.target(symbol)
+                if previous is None:
+                    if (command.side != "buy" or command.before_quantity or native_before is not None
+                            or result.cycle != cycles.get(symbol, 0) + 1):
+                        raise ValueError("live basket must originate with a confirmed flat-to-long fill")
+                    average, margin = ZERO, ZERO
+                else:
+                    basket, margin, frozen = previous
+                    if (command.before_quantity != basket.quantity or command.frozen_capital != frozen
+                            or result.cycle != cycles[symbol] or baseline.price_tick != basket.price_tick
+                            or native_before is None or native_before.margin != margin
+                            or not native_average_matches(native_before.average, basket.average_entry,
+                                                          basket.quantity, basket.price_tick)):
+                        raise ValueError("live settlement changed original basket terms")
+                    native_before.require_owned_long()
+                    average = basket.average_entry
+                cycles[symbol] = result.cycle
+                margin += result.margin_delta
+                if result.remaining_quantity == ZERO and margin == ZERO:
+                    del owned[symbol]
+                    continue
+                if result.remaining_quantity <= ZERO or margin <= ZERO:
+                    raise ValueError("live basket margin and remaining position disagree")
+                if command.side == "buy":
+                    average = (average * command.before_quantity + result.quote) / result.remaining_quantity
+                frozen = command.frozen_capital
+                reservation = LiveBasketReservation(max(frozen, margin), max(ZERO, frozen - margin))
+                owned[symbol] = (OwnedLiveBasket(symbol, result.remaining_quantity, average, baseline.price_tick,
+                                                reservation), margin, frozen)
+            return assess_live_admission(cohort, binding=binding, now=now, capital=capital, basket_limit=basket_limit,
+                                         owned=tuple(basket for basket, _, _ in owned.values()),
+                                         unresolved_order=self._pending is not None)
 
     @precise
     def trade_rows(self, *, offset=0, limit=100):
@@ -255,7 +307,7 @@ class LiveOrderOutbox:
     def _apply_settlement(self, result):
         self._native_orders.add(result.native_order_digest)
         if type(result) is LiveSettlement:
-            self._settlements.append((self._pending, result))
+            self._settlements.append((self._pending, result, self._baseline))
             self._funding.update(bill for bill, _, _ in result.account_funding)
         self._pending, self._baseline = None, None
 
