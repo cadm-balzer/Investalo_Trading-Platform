@@ -6,6 +6,19 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 10.12.2026: Bitget pilot direct Futures Read-Write key setup active
+  (PR149, de57b0f, migration 026). Verified private mTLS and unauthenticated
+  Passkey boundaries. Production H1 observation is also active (PR150,
+  d4660fc, migration 027), with a separate signer and read-only broker
+  requests. Seven live contracts and 4,200 public candles verified.
+  Signed state waiting_for_futures_key, execution disabled. Pilot key
+  and capital still pending at acceptance. Demo running with original
+  journal prefix and all 59 checked private file hashes preserved. The
+  restored live outbox verifies original native executions in tests.
+  Actual margin/funding, live journal publication, trading worker and
+  passkey start remain open. On future rollouts retain the running
+  observer and its private mounts. See docs/bitget-live-h1-observer.md.
+
 - 10.12.2026: The pilot requested direct Bitget Futures Read-Write key
   setup. Migration 026 binds the new encrypted key mode to the existing
   pilot account and the exact passkey-locked mutation. The same key verifies

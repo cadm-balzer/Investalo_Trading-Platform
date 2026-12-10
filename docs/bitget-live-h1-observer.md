@@ -1,5 +1,12 @@
 # Bitget Echtgeld H1-Beobachter und Wiederanlauf
 
+Der private Beobachter und Migration 027 sind seit dem 10.12.2026
+produktiv. Das fertige Image hat sieben Kontrakte und 4.200
+abgeschlossene Trade- und Mark-Kerzen direkt von Bitget eingelesen.
+Der signierte Status meldet `waiting_for_futures_key`. Im Cockpit
+waren Futures-Schlüssel und Handelskapital bei der Abnahme noch offen.
+Der Demo-Worker läuft weiter.
+
 Der private Beobachter verwendet den öffentlichen USDT-M-Echtgeldmarkt.
 Er sammelt 300 vollständig abgeschlossene H1-Kerzen für Handel und Mark je
 Kandidat. Die erste RSI-Bedingung verwendet denselben Wilder-Indikator und
@@ -37,8 +44,8 @@ werden mit dem Neustart des Beobachters übernommen.
 Die Erstabnahme prüft den Status mit und ohne persönlich eingerichteten
 Futures-Schlüssel und erwartet jeweils `execution_enabled=false`.
 
-Der Echtgeld-Rollout umfasst derzeit die Schlüsseleinrichtung aus
-Migration 026. Der Beobachter und der Ausführungsabruf sind vorbereitet.
-Der finanzielle Ledger, die Weitergabe bestätigter Echtgeld-Ausführungen
+Die Schlüsseleinrichtung läuft seit Migration 026. Der Wiederanlauf
+mit nativen Fill-Antworten ist im Test geprüft. Der finanzielle Ledger,
+die Weitergabe bestätigter Echtgeld-Ausführungen
 ans Tradingjournal und die explizite Passkey-Startfreigabe für den
 operativen H1-Ablauf stehen zur Umsetzung aus.
