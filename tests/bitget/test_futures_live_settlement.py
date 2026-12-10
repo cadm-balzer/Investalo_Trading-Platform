@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from investalo_bitget.futures_live_account import LiveTradingKeyAccountClient
 from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
 from investalo_bitget.futures_live_settlement import LiveMoneyBaseline, LiveMoneyCancellation
 from investalo_bitget.futures_live_targets import BILLS, DETAIL, FILLS
@@ -108,7 +109,7 @@ class FinancialBroker(Broker):
             monotonic=lambda: (self.clock - AT).total_seconds())
 
 
-def attempted(path, order, broker):
+def attempted(path, order, broker, *, cycle=3):
     snapshot = broker.client().capture_money(OWNER, BINDING, SCOPE)
     broker.clock = AT
     with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, create=True) as journal:
@@ -117,7 +118,7 @@ def attempted(path, order, broker):
             raise TimeoutError()
         with pytest.raises(TimeoutError):
             journal.dispatch(order, authorize=lambda _: "b" * 64, lease=lease(), transport=lose_ack,
-                             clock=lambda: broker.clock, money_baseline=LiveMoneyBaseline(snapshot, D("0.1"), 3))
+                             clock=lambda: broker.clock, money_baseline=LiveMoneyBaseline(snapshot, D("0.1"), cycle))
         return journal.receipt
 
 
@@ -199,3 +200,36 @@ def test_flat_confirmed_exit_closes_the_durable_cycle(tmp_path):
         result = journal.settle_money(client=broker.client(), owner=OWNER, binding=BINDING)
         assert result.margin_delta == D("-50") and result.remaining_quantity == 0
         assert journal.trade_rows()[0]["closes_cycle"] is True
+
+
+def test_restored_basket_reserves_its_frozen_capital_and_other_contracts_stay_independent(tmp_path):
+    order = buy(frozen_capital=D("1600"))
+    broker = FinancialBroker(order)
+    path = tmp_path / "live.jsonl"
+    original = attempted(path, order, broker, cycle=1)
+    broker.wait(2)
+    broker.clear_or_fill()
+    broker.wallet.update(available="4000", isolatedMaxAvailable="4000")
+    client = LiveTradingKeyAccountClient(Credentials("synthetic", "synthetic", "synthetic"), OWNER,
+        transport=broker.transport, now=lambda: broker.clock, wait=broker.wait,
+        monotonic=lambda: (broker.clock - AT).total_seconds())
+
+    def admit(journal, symbol, capital="9000"):
+        broker.wait(1)
+        cohort = client.capture(OWNER, BINDING, contract=symbol)
+        return journal.assess_admission(cohort, binding=BINDING, now=broker.clock,
+                                        capital=D(capital), basket_limit=3)
+
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=original) as journal:
+        assert admit(journal, "ETHUSDT").blockers == ("order_reconciliation",)
+        journal.settle_money(client=broker.client(), owner=OWNER, binding=BINDING)
+        settled = journal.receipt
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=settled) as restored:
+        assert admit(restored, "ETHUSDT").new_basket_capital == D("1225")
+        assert admit(restored, "ETHUSDT", capital="1500").new_basket_capital == D(0)
+        assert admit(restored, "BTCUSDT", capital="1500").blockers == ()
+        broker.positions.append(position("ETHUSDT", qty="2", average="15", margin="15"))
+        assert admit(restored, "ETHUSDT").blockers == ("manual_contract_activity",)
+        assert admit(restored, "SOLUSDT").new_basket_capital == D("1225")
+        broker.positions[0].update(total="0.02", available="0.02")
+        assert admit(restored, "SOLUSDT").blockers == ("owned_position_drift",)

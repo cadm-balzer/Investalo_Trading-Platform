@@ -7,6 +7,10 @@ wurden geprüft. Der Demo-Worker meldet laufende Ausführung. Sein
 Journalpräfix und alle 35 erfassten privaten Dateien wurden verifiziert.
 Der Futures-Schlüssel des persönlichen Kontos wurde am 10.12.2026
 bestätigt. Der lesende H1-Beobachter prüft das Handelsprofil in Produktion.
+Bitget hat am 10.12.2026 nach der bestätigten Leerkontoprüfung One-Way
+für USDT-M sowie isolierte Margin und 2× Hebel für AVAX, BNB, BTC, ETH,
+LINK, SOL und XRP bestätigt. Das Bonusguthaben (`grant`) bleibt unbekannt,
+weil die Kontoantworten dafür ein leeres Feld liefern.
 
 ## Gemeinsames Futures-Konto
 
@@ -65,6 +69,11 @@ und Funding über unabhängige Börsenquellen. Broker-ACKs und unbekannte
 Buchungen lassen den Versuch offen.
 Belegtes Funding anderer Positionen erklärt den Kontostand. Eine
 Zuordnung zum CBT-Ergebnis erfordert separat bestätigten Basketbesitz.
+Die Journalprüfung für die Orderzulassung leitet den CBT-Besitz aus
+bestätigten Einstiegen ab. Sie hält den ursprünglichen Basket-Rahmen über
+einen Neustart und bei Kapitaländerungen fest. Erst der vollständig
+abgeglichene Ausstieg gibt diese Reservierung frei. Manuelle Positionen
+auf einem anderen Kontrakt bleiben vom CBT-Bestand unabhängig.
 
 Nach erfolgreichem Abgleich lässt sich die bestätigte Order aus dem
 authentifizierten Journal identisch wiederherstellen. Eine bestätigte
