@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
+from threading import Barrier
 import unittest
 from uuid import UUID
 
@@ -78,6 +79,20 @@ class Broker:
 
 
 class LiveAccountTests(unittest.TestCase):
+    def test_numeric_contract_leverage_is_reported_without_changing_admission(self):
+        broker = Broker()
+        broker.identity["authorities"] = ["cpow", "coow", "stor"]
+        broker.config.update(isolatedLongLever=10, posMode="hedge_mode")
+        cohort = broker.capture(LiveTradingKeyAccountClient)
+        self.assertEqual(cohort.contract.long_leverage, D("10"))
+        result = assess_live_admission(cohort, binding=BINDING, now=broker.clock, capital=D("5000"),
+                                       basket_limit=3, owned=(), unresolved_order=False)
+        self.assertEqual(result.blockers, ("unsupported_contract_mode",))
+        for invalid in (True, 2.5, -2):
+            broker.config["isolatedLongLever"] = invalid
+            with self.subTest(value=invalid), self.assertRaises(BitgetRejected):
+                broker.capture(LiveTradingKeyAccountClient)
+
     def test_live_account_checks_can_use_the_trading_key_with_get_only(self):
         broker = Broker()
         broker.identity["authorities"] = ["cpow", "coow", "stor"]
@@ -87,6 +102,25 @@ class LiveAccountTests(unittest.TestCase):
         broker.identity["authorities"].append("wtow")
         with self.assertRaises(BitgetRejected):
             broker.capture(LiveTradingKeyAccountClient)
+
+    def test_multicontract_cohort_overlaps_native_gets_with_same_expiry(self):
+        broker = Broker()
+        initial_reads = Barrier(3, timeout=2)
+        contracts = ("BTCUSDT", "ETHUSDT", "LINKUSDT")
+
+        def transport(request):
+            if request.path in (FUTURES_PATH, POSITIONS) or (request.path == CONFIG and
+                    dict(request.parameters)["symbol"] == contracts[0]):
+                initial_reads.wait()
+            return broker.transport(request)
+
+        client = ClassicLiveAccountClient(Credentials("fixture-key", "fixture-secret", "fixture-pass"), OWNER,
+                                          transport=transport, now=lambda: broker.clock, wait=broker.wait)
+        snapshots = client.capture_contracts(OWNER, BINDING, contracts=contracts)
+        self.assertEqual(tuple(snapshot.contract.symbol for snapshot in snapshots), contracts)
+        self.assertTrue(all(snapshot.expires_at == AT + MAX_AGE for snapshot in snapshots))
+        self.assertEqual(len(broker.requests), 11)
+        self.assertEqual(len({snapshot.response_hashes for snapshot in snapshots}), 1)
 
     def test_other_contracts_can_be_used_personally_and_restrict_free_margin(self):
         broker = Broker()

@@ -21,6 +21,7 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
   const [accountId, setAccountId] = useState(""), [action, setAction] = useState<CredentialAction | "">("");
   const [state, setState] = useState(empty), [acknowledged, setAcknowledged] = useState(false);
   const [boundIdentity, setBoundIdentity] = useState("");
+  const futures = keyMode === LIVE_FUTURES_KEY_MODE;
   const apiKey = useRef<HTMLInputElement>(null), secret = useRef<HTMLInputElement>(null);
   const passphrase = useRef<HTMLInputElement>(null), controller = useRef<CredentialBrowserController | null>(null);
   const identity = JSON.stringify([csrf, accounts, keyMode]);
@@ -111,10 +112,9 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
     } finally { triple = undefined; clearInputs(); }
   }
   return <div className="backtest-form" aria-busy={state.busy}>
-    <p className="form-hint">Dieser Prüfablauf verwendet ausschließlich synthetische Testdaten. Gib hier keine echten Bitget-Schlüssel ein.</p>
     {state.phase === "input" ? <>
       <div className="form-field dataset-field">
-        <label htmlFor="passkey-credential-account">Zugeordnetes Bitget-Testkonto</label>
+        <label htmlFor="passkey-credential-account">Zugeordnetes Bitget-Echtgeldkonto</label>
         <select id="passkey-credential-account" value={accountId} disabled={!bound || state.busy || !accounts.length}
           onChange={event => { clearInputs(); setAccountId(event.target.value); setAction(""); setAcknowledged(false); }}>
           <option value="">Konto auswählen</option>
@@ -122,7 +122,7 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
         </select>
       </div>
       <div className="form-field dataset-field">
-        <label htmlFor="passkey-credential-action">Gewünschte Testaktion</label>
+        <label htmlFor="passkey-credential-action">Aktion</label>
         <select id="passkey-credential-action" value={action} disabled={!bound || state.busy || !actions.length}
           onChange={event => { clearInputs(); setAction(event.target.value as CredentialAction | ""); setAcknowledged(false); }}>
           <option value="">Aktion auswählen</option>
@@ -131,28 +131,28 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
       </div>
       {ready && action !== "revoke" && <>
         <div className="form-field">
-          <label htmlFor="passkey-credential-key">Synthetischer API-Key</label>
+          <label htmlFor="passkey-credential-key">API-Key</label>
           <input id="passkey-credential-key" ref={apiKey} type="password" autoComplete="off" required
             disabled={state.busy} maxLength={256} spellCheck={false} />
         </div>
         <div className="form-field">
-          <label htmlFor="passkey-credential-secret">Synthetisches Secret</label>
+          <label htmlFor="passkey-credential-secret">API-Secret</label>
           <input id="passkey-credential-secret" ref={secret} type="password" autoComplete="off" required
             disabled={state.busy} maxLength={1024} spellCheck={false} />
         </div>
         <div className="form-field">
-          <label htmlFor="passkey-credential-passphrase">Synthetische Passphrase</label>
+          <label htmlFor="passkey-credential-passphrase">API-Passphrase</label>
           <input id="passkey-credential-passphrase" ref={passphrase} type="password" autoComplete="off" required
             disabled={state.busy} maxLength={256} spellCheck={false} />
         </div>
       </>}
-      {!accounts.length && <p role="status">Noch kein geeignetes Testkonto zugeordnet.</p>}
+      {!accounts.length && <p role="status">Kein Bitget-Echtgeldkonto zugeordnet.</p>}
       <button type="button" className="button primary" disabled={!ready || state.busy}
-        onClick={() => void prepare()}>Testvorschau vorbereiten</button>
+        onClick={() => void prepare()}>Aktion vorbereiten</button>
       {state.busy && <button type="button" className="button secondary"
         onClick={() => { clearInputs(); currentController()?.abandon(); }}>Prüfung verlassen</button>}
     </> : state.preview && <div className="dataset-selection">
-      <strong>{state.preview.accountName} · Bitget · Lesezugriff</strong>
+      <strong>{state.preview.accountName} · Bitget · {futures ? "Futures Read-Write" : "Lesezugriff"}</strong>
       <p>{credentialActionLabels[state.preview.target.action]}</p>
       <dl className="security-list">
         <div><dt>Verbindung</dt><dd style={{ overflowWrap: "anywhere" }}>{state.preview.target.connection_id}</dd></div>
@@ -168,17 +168,19 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
         <label className="acknowledgement">
           <input type="checkbox" checked={acknowledged} disabled={!bound || state.busy}
             onChange={event => setAcknowledged(event.target.checked)} />
-          Ich bestätige die angezeigte Aktion am Testzugang ausdrücklich.
+          Ich bestätige die angezeigte Änderung am Bitget-Zugang.
         </label>
         <button type="button" className="button primary" disabled={!bound || state.busy || !acknowledged}
-          onClick={() => void currentController()?.execute(acknowledged)}>Testaktion ausführen</button>
+          onClick={() => void currentController()?.execute(acknowledged)}>
+          {state.preview.target.action === "revoke" ? "Zugang widerrufen" : "API-Schlüssel speichern"}
+        </button>
       </>}
       <button type="button" className="button secondary"
         onClick={() => { clearInputs(); currentController()?.abandon(); setAcknowledged(false); }}>Prüfung verlassen</button>
     </div>}
     {state.message && <p className="form-result" role="status">{state.message}</p>}
     {state.result && <p className="form-result" role="status">
-      {state.result.status === "active" ? "Testzugang aktiv" : "Testzugang widerrufen"}
+      {futures ? "Echtgeld-Futures-Zugang" : "Echtgeld-Lesezugang"} {state.result.status === "active" ? "aktiv" : "widerrufen"}
       {" · "}Revision {state.result.credential_revision} · Stand {state.result.storage_version}
     </p>}
     <a href={reloadHref} className="button secondary">Kontostand neu laden</a>
