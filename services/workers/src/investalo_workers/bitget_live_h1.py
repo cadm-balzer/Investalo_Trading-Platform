@@ -11,7 +11,10 @@ from investalo_trading.futures_signals import IndicatorParameters
 from investalo_trading.indicators import advance
 from investalo_trading.models import IndicatorState
 
-from .bitget_live_admission import assess_live_admission, wallet_margin_confirmed
+from .bitget_live_admission import (
+    assess_live_admission, live_first_stage_notional, live_first_stage_size, live_wallet_budget,
+    wallet_margin_confirmed,
+)
 
 SIGNAL_TTL = timedelta(seconds=30)
 
@@ -70,7 +73,8 @@ class LiveH1Observer:
         market = self.market.read()
         limits = {row["symbol"]: LiveMarketLimits.from_contract(row, row["symbol"])
                   for row in market.contracts if row["symbol"] in symbols}
-        if set(symbols) != limits.keys():
+        asks = dict(market.asks)
+        if set(symbols) != limits.keys() or not set(symbols) <= asks.keys():
             raise ValueError("live contract limits unavailable")
 
         def result(state, accepted=(), blockers=()):
@@ -85,6 +89,15 @@ class LiveH1Observer:
             return result("account_paused")
         if setup.connection_id is None:
             return result("waiting_for_futures_key")
+
+        def minimum_blocker(wallet, symbol):
+            if wallet.asset_mode != "single" or wallet.assets not in ((), None):
+                return ()
+            ceiling = live_wallet_budget(wallet, capital=setup.capital, basket_limit=basket_limit)
+            if ceiling is not None and live_first_stage_notional(ceiling) < limits[symbol].minimum_notional:
+                return ("first_stage_below_broker_minimum",)
+            return ()
+
         client, binding = self.account_client(setup)
         try:
             cohorts = client.capture_contracts(binding.owner, binding, contracts=symbols)
@@ -97,9 +110,11 @@ class LiveH1Observer:
                 blockers.append("unsupported_contract_mode")
             if not wallet_margin_confirmed(wallet):
                 blockers.append("wallet_margin_unconfirmed")
-            if not blockers:
+            confirmed = tuple((symbol, tuple(blockers) + minimum_blocker(wallet, symbol)) for symbol in symbols)
+            confirmed = tuple((symbol, reasons) for symbol, reasons in confirmed if reasons)
+            if not confirmed:
                 raise
-            return result("account_blocked", blockers=tuple((symbol, tuple(blockers)) for symbol in symbols))
+            return result("account_blocked", blockers=confirmed)
         if self.read_setup() != setup:
             raise ValueError("live setup changed during startup assessment")
         blockers = []
@@ -110,9 +125,13 @@ class LiveH1Observer:
                                               basket_limit=basket_limit, owned=(), unresolved_order=False)
             symbol = cohort.contract.symbol
             if admission.blockers:
-                blockers.append((symbol, admission.blockers))
+                blockers.append((symbol, admission.blockers + minimum_blocker(cohort.wallet, symbol)))
             elif admission.new_basket_capital is not None and admission.new_basket_capital > 0:
-                accepted.append(symbol)
+                _, reason = live_first_stage_size(admission.new_basket_capital, asks[symbol], limits[symbol])
+                if reason:
+                    blockers.append((symbol, (reason,)))
+                else:
+                    accepted.append(symbol)
             else:
                 blockers.append((symbol, ("no_available_basket_capital",)))
         state = "account_observed" if accepted else "account_blocked"

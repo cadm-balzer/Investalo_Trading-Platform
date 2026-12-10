@@ -23,6 +23,21 @@ Zeitfenster. Eigene Positionen auf anderen Kontrakten mindern die freie
 Margin. Der Beobachter prüft sieben Kandidaten mit drei verfügbaren Plätzen
 als Voreinstellung für die technische Abnahme.
 
+Für einen neuen Basket prüft der Beobachter auch die erste der sechs
+CBT-Stufen. Er berücksichtigt die kleinere von verfügbarer isolierter
+Margin und freigegebenem Cockpit-Kapital, die Kostenreserve, den Hebel von
+2× sowie Bitgets Mindestwert, Mengenschritt und Market-Höchstmenge. Bei
+80 USDT und drei freien Plätzen ergibt sich vor Mengenrundung ein
+Erstorderwert von rund 4,69 USDT. Alle sieben Kontrakte meldeten bei der
+Abnahme einen Mindestorderwert von 5 USDT. Bei unbestätigtem Bonusguthaben
+dient die gemeldete freie Margin als rechnerische Obergrenze für die
+Prüfung des Mindestwerts. Die Orderzulassung erfordert bestätigte Margin.
+
+Den Restsaldo eines aktivierten Futures-Handelsbonus und sein Ablaufdatum
+zeigt Bitget im [Coupon-Center](https://www.bitget.com/de/events/coupon-center)
+oder im Handelskonto. Der Kontoabgleich benötigt dafür eine belastbare
+Brokerbestätigung. Das leere Feld `grant` bleibt unbekannt.
+
 Die Wiederanlaufprüfung einer bereits im Echtgeld-Outbox-Journal
 gespeicherten Order nutzt deren ursprüngliche Client-Order-ID. Nach der
 nativen Orderdetail-Abfrage werden die zugehörigen Ausführungen vollständig

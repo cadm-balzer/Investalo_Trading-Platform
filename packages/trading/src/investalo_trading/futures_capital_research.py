@@ -28,6 +28,12 @@ DIAGNOSTIC_REASONS = {
 }
 
 
+@precise
+def basket_stage_capitals(principal, quantum):
+    weights = tuple(D("1.25") ** stage for stage in range(6))
+    return tuple(floor_step(principal * weight / sum(weights), quantum) for weight in weights)
+
+
 @dataclass(frozen=True)
 class CapitalPlan(FuturesPlan, CapitalCanonical):
     capital_policy: str = field(default=VERSION, init=False)
@@ -58,8 +64,7 @@ class CapitalPlan(FuturesPlan, CapitalCanonical):
     @precise
     def stage_capital(self, symbol):
         pool = self.budgets[self.symbols.index(symbol)].margin_capital
-        weights = tuple(D("1.25") ** i for i in range(6))
-        return tuple(floor_step(pool * w / sum(weights), self.quantum) for w in weights)
+        return basket_stage_capitals(pool, self.quantum)
 
     @precise
     def entry_quantity(self, symbol, capital, leverage, maximum_price):
