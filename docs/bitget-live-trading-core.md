@@ -5,7 +5,8 @@ seit 09.12.2026, 20:04 Uhr MEZ aktiv. Migration 025 und die private
 PostgreSQL-TLS-Regel sind installiert. Cockpit, API und der neue Leseexecutor
 wurden geprüft. Der Demo-Worker meldet laufende Ausführung. Sein
 Journalpräfix und alle 35 erfassten privaten Dateien wurden verifiziert.
-Die Bestätigung am persönlichen Bitget-Konto steht aus.
+Der Futures-Schlüssel des persönlichen Kontos wurde am 10.12.2026
+bestätigt. Der lesende H1-Beobachter prüft das Handelsprofil in Produktion.
 
 ## Gemeinsames Futures-Konto
 
@@ -52,9 +53,31 @@ Stornierung ohne Füllung wird erst mit einem passenden späteren
 Kontoabgleich abgeschlossen. Füllungen bleiben bis zur Prüfung der
 tatsächlichen Margin und Finanzierung offen.
 
-Der Code ist für lokale Abnahme mit synthetischen Brokerantworten gebaut.
-Offen bleiben der operative H1-Worker, die eigene Passkey-Freigabe für
-Start/Pause, der finanzielle Abgleich von Füllungen und deren Übernahme
-ins Tradingjournal. Die Abnahme am
-persönlichen Konto und die separate Freigabe der ersten Order gelten
-gemäß [Live-Gate](roadmap.md#gate-vor-live).
+## Finanzieller Wiederanlauf und Tradingjournal
+
+Der Orderversuch kann den nativen Margin- und Walletstand vor dem
+Aufruf zusammen mit dem ursprünglichen Basket-Zyklus synchron sichern.
+Der Wiederanlauf liest die alte Order, alle Füllungen, den späteren
+Finanzstand und die vollständige native Bill-Paginierung über GETs.
+Der Abgleich verwendet die tatsächlichen Unterschiede bei Margin und
+Wallet ohne offene Kursgewinne. Er prüft Gebühr, realisierten Kurs-PnL
+und Funding über unabhängige Börsenquellen. Broker-ACKs und unbekannte
+Buchungen lassen den Versuch offen.
+Belegtes Funding anderer Positionen erklärt den Kontostand. Eine
+Zuordnung zum CBT-Ergebnis erfordert separat bestätigten Basketbesitz.
+
+Nach erfolgreichem Abgleich lässt sich die bestätigte Order aus dem
+authentifizierten Journal identisch wiederherstellen. Eine bestätigte
+Stornierung ohne Füllung erscheint nicht im Tradingjournal. Migration
+028 erlaubt einem getrennt gebundenen Echtgeld-Worker, die bestätigten
+Füllungen mit Modus Echtgeld einmalig zu veröffentlichen. Die vorhandene
+Journalansicht zeigt einen Basket bis zum vollständig bestätigten
+Verkauf als aktiv. Der Benutzer des lesenden H1-Beobachters kann keine
+Echtgeld-Füllungen veröffentlichen.
+
+Die erste finanzielle Abnahme umfasst dokumentierte Order- und
+Kontobuchungen. Fremde Trades im Abgleichsfenster, ungeklärte
+Umbuchungen und Funding mit fehlender unabhängiger Zuordnung bleiben
+offen. Der operative H1-Worker, seine Passkey-Startfreigabe und die
+Freigabe der ersten echten Order folgen gemäß
+[Live-Gate](roadmap.md#gate-vor-live).

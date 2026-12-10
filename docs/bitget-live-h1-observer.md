@@ -45,7 +45,7 @@ Die Erstabnahme prüft den Status mit und ohne persönlich eingerichteten
 Futures-Schlüssel und erwartet jeweils `execution_enabled=false`.
 
 Die Schlüsseleinrichtung läuft seit Migration 026. Der Wiederanlauf
-mit nativen Fill-Antworten ist im Test geprüft. Der finanzielle Ledger,
-die Weitergabe bestätigter Echtgeld-Ausführungen
-ans Tradingjournal und die explizite Passkey-Startfreigabe für den
-operativen H1-Ablauf stehen zur Umsetzung aus.
+mit nativen Fill-Antworten, der finanzielle Abgleich und die Weitergabe
+bestätigter Echtgeld-Fills sind im Entwicklungsstand geprüft.
+Der operative H1-Ablauf mit Passkey-Startfreigabe steht noch aus.
+[Geldabgleich und Tradingjournal](bitget-live-trading-core.md#finanzieller-wiederanlauf-und-tradingjournal).

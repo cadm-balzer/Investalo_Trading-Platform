@@ -1,5 +1,10 @@
 # Technische Fallstricke
 
+- Bitget setzt den Positionsmodus produktweit. Der Wechsel von Hedge zu
+  One-Way betrifft auch manuelle USDT-M-Trades. Eine Momentaufnahme ohne
+  Positionen und Orders dient zur Abnahme. Vor einer freigegebenen
+  Einstellung erneut aktuelle Brokerbelege einlesen.
+
 - Im gemeinsamen Bitget-Futures-Konto beeinflussen eigene Orders und
   Positionen die verfügbare Margin. Ein Kontrakt kann zudem manuelle und
   automatische Mengen in derselben Brokerposition enthalten. Der spätere

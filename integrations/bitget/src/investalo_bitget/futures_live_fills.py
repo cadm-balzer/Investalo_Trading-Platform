@@ -28,6 +28,8 @@ class LiveExecution:
 
 @dataclass(frozen=True, repr=False)
 class LiveExecutionEvidence:
+    order_digest: str
+    native_order_id: str
     fills: tuple[LiveExecution, ...]
     quantity: Decimal
     quote: Decimal
@@ -126,6 +128,7 @@ def reconcile_live_executions(pages, command, observation, *, now, price_tick):
     average = quote / quantity
     if not native_average_matches(observation.average, average, quantity, price_tick):
         raise ValueError("live executions disagree with the original order average")
-    return LiveExecutionEvidence(tuple(sorted(fills, key=lambda fill: (fill.executed_at, int(fill.native_id)))),
+    return LiveExecutionEvidence(digest(command.record()), observation.native_id,
+                                 tuple(sorted(fills, key=lambda fill: (fill.executed_at, int(fill.native_id)))),
                                  quantity, quote, average, fee, sum((fill.realized_pnl for fill in fills), ZERO),
                                  digest((command.record(), observation.response_sha256, hashes)))

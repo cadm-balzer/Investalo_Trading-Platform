@@ -1,5 +1,13 @@
 # Entscheidungsprotokoll
 
+## Echtgeld-Wiederanlauf und Journal · 10.12.2026
+
+Der native Guthaben- und Positionsstand vor dem Orderversuch gehört zum
+dauerhaften Outbox-Eintrag. Der Abschluss benötigt unabhängige
+Ausführungen, vollständige Bills und die bestätigte spätere Cash-/Marginlage.
+Migration 028 bindet die Journalprojektion an eine eigene Worker-Identität.
+[Geldabgleich und Tradingjournal](../bitget-live-trading-core.md#finanzieller-wiederanlauf-und-tradingjournal).
+
 ## Ein Schlüssel für Bitget Echtgeld · 10.12.2026
 
 Der Nutzer wünscht die direkte Einrichtung des Futures-Read-Write-Schlüssels.

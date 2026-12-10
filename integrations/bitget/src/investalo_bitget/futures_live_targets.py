@@ -10,7 +10,8 @@ PLANS = "/api/v2/mix/order/orders-plan-pending"
 CONFIG = "/api/v2/mix/account/account"
 FILLS = "/api/v2/mix/order/fills"
 DETAIL = "/api/v2/mix/order/detail"
-READ_PATHS = frozenset((POSITIONS, ORDERS, PLANS, CONFIG, FILLS, DETAIL))
+BILLS = "/api/v2/mix/account/bill"
+READ_PATHS = frozenset((POSITIONS, ORDERS, PLANS, CONFIG, FILLS, DETAIL, BILLS))
 ORDER_STATUSES = ("live", "partially_filled")
 PLAN_TYPES = ("normal_plan", "track_plan", "profit_loss")
 
@@ -63,6 +64,17 @@ def order_detail_target(contract, client_oid):
     return DETAIL, PRODUCT + (("symbol", symbol(contract)), ("clientOid", client_oid))
 
 
+def bills_target(start_ms, end_ms, cursor=None):
+    if (type(start_ms) is not int or type(end_ms) is not int
+            or not 0 < start_ms < end_ms < 10**15 or end_ms - start_ms > 30 * 86400000):
+        raise BitgetRejected(ErrorCode.INVALID_REQUEST)
+    query = PRODUCT + (("onlyFunding", "no"), ("startTime", str(start_ms)),
+                       ("endTime", str(end_ms)), ("limit", "100"))
+    if cursor is not None:
+        query += (("idLessThan", order_id(cursor)),)
+    return BILLS, query
+
+
 def validate_live_read(path, parameters):
     if path == POSITIONS:
         if parameters == PRODUCT + (("marginCoin", "USDT"),):
@@ -81,6 +93,13 @@ def validate_live_read(path, parameters):
     elif path == DETAIL:
         if len(parameters) == 3 and (path, parameters) == order_detail_target(parameters[1][1], parameters[2][1]):
             return
+    elif path == BILLS:
+        if len(parameters) in (5, 6):
+            start, end = parameters[2][1], parameters[3][1]
+            if all(len(value) <= 15 and value.isascii() and value.isdecimal() for value in (start, end)):
+                cursor = parameters[5][1] if len(parameters) == 6 else None
+                if (path, parameters) == bills_target(int(start), int(end), cursor):
+                    return
     elif len(parameters) in (3, 4):
         family = parameters[1][1]
         cursor = parameters[3][1] if len(parameters) == 4 else None

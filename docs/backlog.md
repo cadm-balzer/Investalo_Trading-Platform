@@ -2,15 +2,12 @@
 
 ## Bitget Echtgeld vor FTMO
 
-Die [direkte Handelsschlüssel-Einrichtung](bitget-live-futures-key.md)
-ersetzt in der Folgeversion den zusätzlichen Leseschlüssel als Voraussetzung.
-
-Die [Leseanbindung und Kapitalmaske](bitget-live-read.md) laufen in
-Produktion. Der [Kontoabgleich und Orderkern](bitget-live-trading-core.md)
-sind lokal geprüft. Offen sind die Abnahme mit dem persönlichen Leseschlüssel,
-die operative Anbindung des Echtgeld-Workers, die getrennte
-Handelsschlüssel- und Start/Pause-Freigabe sowie der finanzielle Abgleich
-und die Übernahme der Ausführungen ins Tradingjournal.
+Die [Handelsschlüssel-Einrichtung](bitget-live-futures-key.md), das
+Cockpit-Kapital und der lesende Kontoabgleich laufen in Produktion.
+Der [finanzielle Wiederanlauf und die Journalübernahme](bitget-live-trading-core.md)
+sind lokal geprüft. Offen sind das freigegebene Broker-Handelsprofil,
+der operative H1-Echtgeld-Worker, der eigene Passkey-Ablauf für Start/Pause
+und die Betriebsabnahme nach erster ausdrücklich freigegebener Order.
 
 IP-009: [Admin-SMTP/E-Mail-Bestätigung](admin-email-settings.md) ist ausgerollt.
 SMTP-Login/Codeprüfung abgeschlossen; erstes Ticket tatsächlich ausgestellt
