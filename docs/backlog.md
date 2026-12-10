@@ -2,12 +2,12 @@
 
 ## Bitget Echtgeld vor FTMO
 
-Die [Leseanbindung und Kapitalmaske](bitget-live-read.md) sind für die
-Pilotinstallation vorbereitet. Offen sind die Abnahme mit dem eigenen
-Leseschlüssel, laufende Kapital- und Positionsabfragen, der separate
-Echtgeld-Worker mit eigenem Journal, Start/Pause und der Abgleich der
-konkreten ersten Echtgeldorder. Die Positionszuordnung muss bei manuellen
-Trades im selben Futures-Konto belastbar bleiben.
+Die [Leseanbindung und Kapitalmaske](bitget-live-read.md) laufen in
+Produktion. Der [Kontoabgleich und Orderkern](bitget-live-trading-core.md)
+sind lokal geprüft. Offen sind die Abnahme mit dem persönlichen Leseschlüssel,
+die operative Anbindung des Echtgeld-Workers, die getrennte
+Handelsschlüssel- und Start/Pause-Freigabe sowie der finanzielle Abgleich
+und die Übernahme der Ausführungen ins Tradingjournal.
 
 IP-009: [Admin-SMTP/E-Mail-Bestätigung](admin-email-settings.md) ist ausgerollt.
 SMTP-Login/Codeprüfung abgeschlossen; erstes Ticket tatsächlich ausgestellt

@@ -8,7 +8,10 @@ das Limit darunter, beträgt das Budget für zusätzliche Baskets 0 USDT.
 Die Berechnung zieht auch offene Eröffnungsversuche und die von aktuellen
 Baskets noch benötigte freie Margin ab. Der erste installierbare Schritt
 verbindet den Echtgeld-Leseschlüssel per Passkey mit der USDT-M-Walletprüfung.
-[Echtgeld-Pilotstand](../bitget-live-read.md).
+Der Lesezugang ist ausgerollt. Für den späteren Wiederanlauf nutzt die
+Statusabfrage den getrennten Leseschlüssel. Ein offener Orderversuch bleibt
+auch nach Verlust seiner Antwort über den ursprünglichen Auftrag gebunden.
+[Kontoabgleich und Orderkern](../bitget-live-trading-core.md).
 
 ## Demo und Echtgeld im Cockpit · 07.12.2026
 

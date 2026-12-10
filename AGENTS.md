@@ -10,9 +10,11 @@ Working Project Folder: /opt/Investalo_Trading-Platform
   verifies Classic UID, IP whitelist and USDT-M wallet before existing
   Passkey/AEAD storage. Migration 025 stores user/account capital for future
   CBT baskets. Planning retains existing and pending basket reservations.
-  Production install and real account acceptance are pending. Live order
-  worker, separate authority/journal, and same-symbol ownership reconciliation
-  remain open. See docs/bitget-live-read.md.
+  Production rollout complete on 09.12.2026 at 20:04 CET. API and Cockpit
+  replaced, one private read executor added, six other service identities
+  unchanged. TLS/API health, mTLS, original journal prefix, 35 private
+  files and running Demo verified. Personal read-key and budget acceptance
+  pending. For the local account/order core see docs/bitget-live-trading-core.md.
 
 - 07.12.2026: PR142 merged at `e086f1e` and deployed. Demo and real-money
   trading are the two product modes. The public Compose chain drops Paper

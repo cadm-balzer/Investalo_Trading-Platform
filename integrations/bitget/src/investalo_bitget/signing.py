@@ -8,13 +8,14 @@ from types import MappingProxyType
 from collections.abc import Mapping
 from urllib.parse import urlencode
 
+from .futures_live_targets import READ_PATHS, validate_live_read
 from .models import BitgetRejected, ErrorCode, ProductType
 
 ORIGIN = "https://api.bitget.com"
 INFO_PATH = "/api/v2/spot/account/info"
 SPOT_PATH = "/api/v2/spot/account/assets"
 FUTURES_PATH = "/api/v2/mix/account/accounts"
-ALLOWLIST = frozenset((INFO_PATH, SPOT_PATH, FUTURES_PATH))
+ALLOWLIST = frozenset((INFO_PATH, SPOT_PATH, FUTURES_PATH)) | READ_PATHS
 
 
 class Credentials:
@@ -59,6 +60,8 @@ def validate_target(path: str, parameters: tuple[tuple[str, str], ...]):
     if any(not isinstance(pair, tuple) or len(pair) != 2 or
            not all(isinstance(value, str) for value in pair) for pair in parameters):
         raise BitgetRejected(ErrorCode.INVALID_REQUEST)
+    if path in READ_PATHS:
+        validate_live_read(path, parameters)
     if path == INFO_PATH and parameters != ():
         raise BitgetRejected(ErrorCode.INVALID_REQUEST)
     if path == SPOT_PATH and parameters != (("assetType", "all"),):

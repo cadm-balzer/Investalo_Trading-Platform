@@ -47,6 +47,13 @@ Die Ausführung muss deshalb fremde Positionen und offene Orders beim Einstieg
 erkennen sowie bei Abweichungen in einem laufenden Basket anhalten. Die
 erste Echtgeldorder erfordert die Freigabe aus dem [Live-Gate](roadmap.md#gate-vor-live).
 
+## Produktionsstand
+
+PR 146 ist seit 09.12.2026, 20:04 Uhr MEZ ausgerollt.
+Die sichere Verbindung und das Konto-Limit werden vom Pilot-Owner in
+**Crypto Settings → Bitget Echtgeld** bestätigt.
+[Abnahme für die automatische Orderausführung](bitget-live-trading-core.md).
+
 ## Pilotbetrieb vorbereiten
 
 1. Die tatsächliche ausgehende IP für den separaten Executor verifizieren.
