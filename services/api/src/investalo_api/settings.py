@@ -22,6 +22,7 @@ class Settings:
     database_password: str | None = field(default=None, repr=False)
     database_parameters: dict[str, str] = field(default_factory=dict, repr=False)
     bitget_live_settings: bool = False
+    bitget_live_start: bool = False
     passkey_credential_authorizations: bool = False
     passkey_origin: str | None = None
     paper_status_preview: bool = False
@@ -57,6 +58,7 @@ class Settings:
             database_password=secret_file("PGPASSWORD_FILE"),
             database_parameters=parameters,
             bitget_live_settings=os.getenv("API_BITGET_LIVE_SETTINGS") == "1",
+            bitget_live_start=os.getenv("API_BITGET_LIVE_START") == "1",
             passkey_credential_authorizations=os.getenv("API_PASSKEY_CREDENTIAL_AUTHORIZATIONS") == "1",
             demo_passkey_authorizations=os.getenv("API_DEMO_PASSKEY_AUTHORIZATIONS") == "1",
             demo_credential_metadata=os.getenv("API_DEMO_CREDENTIAL_METADATA") == "1",

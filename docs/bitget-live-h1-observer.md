@@ -74,3 +74,23 @@ mit nativen Fill-Antworten, der finanzielle Abgleich und die Weitergabe
 bestätigter Echtgeld-Fills sind im Entwicklungsstand geprüft.
 Der operative H1-Ablauf mit Passkey-Startfreigabe steht noch aus.
 [Geldabgleich und Tradingjournal](bitget-live-trading-core.md#finanzieller-wiederanlauf-und-tradingjournal).
+
+## Passkey-Startfreigabe
+
+Migration 029 und das getrennte Overlay für API, Cockpit und H1-Beobachter
+ergänzen die Freigabe für Echtgeldeinstiege. Die Vorschau zeigt das
+persönlich zugeordnete Bitget-Konto, das freigegebene USDT-Kapital sowie
+die sieben Kontrakte mit höchstens drei gleichzeitigen Baskets bei 2×.
+Die Challenge bindet diese Vorschau an Konto, ursprüngliche Sitzung,
+Passkey-Version und die aktiven Schlüssel-, Kapital- und Steuerungsrevisionen.
+Die einmalige Claim-Transaktion muss vor der WebAuthn-Prüfung abgeschlossen
+sein. Passkey-Counter und Steuerungsreceipts werden atomar gespeichert.
+
+Eine Pause widerruft die Freigabe für neue Einstiege. Ein Wechsel des
+Schlüssels oder des Handelskapitals verlangt eine neue Startfreigabe für
+künftige Einstiege. Der lesende Worker prüft das gespeicherte Receipt
+gegen das aktuelle Konto und die aktuelle Authentifizierungs-Epoche.
+Die bestehende Logik für Budget und Wiederanlauf laufender Baskets verwendet
+deren ursprüngliche Daten. Der Beobachter meldet weiterhin deaktivierte
+Ausführung. Für eine echte Order sind der operative Strategie- und
+Orderpfad, ein bestätigter Brokerabgleich und das Live-Gate erforderlich.
