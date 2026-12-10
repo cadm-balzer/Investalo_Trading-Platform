@@ -1,6 +1,6 @@
 export const READ_ONLY_PERMISSIONS_REQUIRED = "read_only_permissions_required";
 export const READ_ONLY_PERMISSIONS_MESSAGE =
-  "Bitget hat die Schlüsselrechte abgelehnt. Verwende einen separaten Futures-Schlüssel mit „Read-only“ (Nur Lesen), lade den Kontostand neu und beginne die Einrichtung erneut.";
+  "Verwende für den Echtgeld-Lesezugang einen separaten Futures-Schlüssel mit „Read-only“ (Nur Lesen). Lade den Kontostand neu und beginne die Einrichtung mit diesem Schlüssel erneut.";
 
 export class ReadOnlyPermissionsRequired extends Error {
   constructor() { super(READ_ONLY_PERMISSIONS_REQUIRED); }
