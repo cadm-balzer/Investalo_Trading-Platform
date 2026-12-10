@@ -4,7 +4,7 @@ import { getBoundSession, type Session } from "./auth.ts";
 import { apiRequest, BackendError } from "./backend.ts";
 import { liveCapitalUpdate } from "./bitget-live-capital-contract.ts";
 import { bitgetLiveRuntime } from "./bitget-live-read-runtime.ts";
-import type { LiveStartPreview, LiveStartStatus } from "./bitget-live-start-contract.ts";
+import { BITGET_LIVE_SYMBOLS as symbols, type LiveStartPreview, type LiveStartStatus } from "./bitget-live-start-contract.ts";
 import { getConfig } from "./config.ts";
 import { canonicalUuid, credentialInteger } from "./credential-action-contracts.ts";
 import { actionProofBinding } from "./passkey-action-proof-state.ts";
@@ -13,7 +13,6 @@ import { canonicalBytes, exactObject, parseEnrollmentJson } from "./passkey-enro
 import { generatePasskeyAuthenticationOptions, verifyPasskeyAssertion } from "./passkey-verifier.ts";
 import { limitedBody, randomToken, requireCsrf, requireSameOrigin, sameSecret, sha256 } from "./security.ts";
 
-const symbols = ["AVAXUSDT", "BNBUSDT", "BTCUSDT", "ETHUSDT", "LINKUSDT", "SOLUSDT", "XRPUSDT"] as const;
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const rejected = () => new Error("BITGET_LIVE_START_REJECTED");
 const path = (account: string) => `/v1/bitget-live/control/${account}`;
@@ -42,6 +41,19 @@ function terms(value: unknown, account: string) {
     storageVersion: credentialInteger(item.storage_version, 1), controlRevision: credentialInteger(item.control_revision),
     leverage: 2, basketLimit: 3, symbols,
   };
+}
+
+function firstOrder(symbol: unknown, maxNotional: unknown) {
+  const { capital_usdt: maxPlannedNotional } = liveCapitalUpdate(maxNotional, 0);
+  const selected = symbols.find(candidate => candidate === symbol);
+  if (!selected || Number(maxPlannedNotional) < 5) throw rejected();
+  return { symbol: selected, maxPlannedNotional, validSeconds: 86400 };
+}
+
+function firstOrderTerms(value: unknown) {
+  const item = exactObject(value, ["purpose", "symbol", "max_planned_notional", "valid_seconds"]);
+  if (item.purpose !== "bitget-cbt-first-order/1" || item.valid_seconds !== 86400) throw rejected();
+  return firstOrder(item.symbol, item.max_planned_notional);
 }
 
 export async function readBitgetLiveStartStatus(session: Session, account: string) {
@@ -100,22 +112,27 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
 
     const factor = await actor();
     if (!factor || factor.status !== "active" || factor.enrollment_epoch !== session.authEpoch) throw rejected();
-    const fields = ["attempt_id", "terms", "prepared_at", "expires_at", "passkey_id", "passkey_version"];
+    const fields = ["attempt_id", "terms", "first_order", "prepared_at", "expires_at", "passkey_id", "passkey_version"];
     const prepare = phase === "prepare";
-    const value = exactObject(input, prepare ? ["capital_revision"] : ["attempt_id", "terms_digest", "response"]);
+    const value = exactObject(input, prepare ? ["capital_revision", "first_symbol", "first_max_planned_notional"] :
+      ["attempt_id", "terms_digest", "response"]);
+    const requestedFirst = prepare ? firstOrder(value.first_symbol, value.first_max_planned_notional) : null;
     const requestedAttempt = prepare ? null : canonicalUuid(value.attempt_id);
     const challenge = prepare ? randomToken() : null;
     const wire = prepare ? await post("prepare", {
+      first_symbol: requestedFirst!.symbol, first_max_planned_notional: requestedFirst!.maxPlannedNotional,
       capital_revision: credentialInteger(value.capital_revision, 1), session_binding: sessionBinding, challenge,
       session_expires_at: session.expiresAt,
     }) : await post("claim", { attempt_id: requestedAttempt, session_binding: sessionBinding });
     const attempt = exactObject(wire, prepare ? fields : [...fields, "challenge"]);
     const attemptId = canonicalUuid(attempt.attempt_id), signedTerms = terms(attempt.terms, account);
+    const selected = firstOrderTerms(attempt.first_order);
     const expiresAt = credentialInteger(attempt.expires_at, 1);
-    const termsDigest = sha256(JSON.stringify(["bitget-cbt-live-start/1", attemptId, signedTerms]));
+    const termsDigest = sha256(JSON.stringify(["bitget-cbt-first-order/1", attemptId, signedTerms, selected]));
     if (attempt.passkey_id !== factor.passkey_id || attempt.passkey_version !== factor.storage_version ||
         expiresAt > session.expiresAt ||
-        (prepare ? signedTerms.capitalRevision !== value.capital_revision :
+        (prepare ? signedTerms.capitalRevision !== value.capital_revision ||
+          JSON.stringify(selected) !== JSON.stringify(requestedFirst) :
           attemptId !== requestedAttempt || typeof value.terms_digest !== "string" ||
           !sameSecret(termsDigest, value.terms_digest))) throw rejected();
     const expected = {
@@ -131,6 +148,7 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
       const preview: LiveStartPreview = {
         attemptId, termsDigest, options, accountName: signedTerms.accountName, capital: signedTerms.capital,
         leverage: signedTerms.leverage, basketLimit: signedTerms.basketLimit, symbols: signedTerms.symbols,
+        firstOrder: selected,
       };
       return Response.json(preview, { headers });
     }

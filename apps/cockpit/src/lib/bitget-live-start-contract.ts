@@ -1,5 +1,7 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server";
 
+export const BITGET_LIVE_SYMBOLS = ["AVAXUSDT", "BNBUSDT", "BTCUSDT", "ETHUSDT", "LINKUSDT", "SOLUSDT", "XRPUSDT"] as const;
+
 export type LiveStartStatus = Readonly<{
   state: "paused" | "start_confirmed" | "stale";
   revision: number;
@@ -14,5 +16,6 @@ export type LiveStartPreview = Readonly<{
   leverage: number;
   basketLimit: number;
   symbols: readonly string[];
+  firstOrder: Readonly<{ symbol: string; maxPlannedNotional: string; validSeconds: number }>;
   options: PublicKeyCredentialRequestOptionsJSON;
 }>;

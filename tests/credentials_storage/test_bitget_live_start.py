@@ -140,3 +140,67 @@ def test_live_start_rejects_drifts_during_confirmation_and_invalidates_old_appro
     with connect_as("runtime") as db:
         actor(db, fixture)
         assert call(db, "start_status", (account, 0, auth))["state"] == "stale"
+
+
+def test_first_order_has_its_own_confirmed_terms_and_matches_current_start(live_start):
+    fixture, account, _ = live_start
+    binding = token_bytes(32)
+    legacy, auth = prepare(fixture, account, binding)
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        claim(db, account, legacy["attempt_id"], binding, auth)
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        finish(db, account, legacy["attempt_id"], binding, auth)
+    with connect_as("a") as db:
+        assert call(db, "worker_start", (account,))["receipt_id"] == legacy["attempt_id"]
+        assert call(db, "worker_first_order", (account,)) is None
+
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        proof = call(db, "first_start_prepare", (account, 1, "BTCUSDT", "12.25", RP, binding, token_bytes(32),
+                                                  auth + 90, 0, auth))
+    key = proof["attempt_id"]
+    expected = {"purpose": "bitget-cbt-first-order/1", "symbol": "BTCUSDT",
+                "max_planned_notional": "12.25", "valid_seconds": 86400}
+    assert proof["first_order"] == expected
+    with connect_as("a") as db:
+        assert call(db, "worker_first_order", (account,)) is None
+
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        claimed = call(db, "first_start_claim", (account, key, RP, binding, 0, auth))
+        assert claimed["first_order"] == expected
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        checked_at = clock(db)
+        assert call(db, "first_start_finish", (account, key, RP, binding, 0, False, checked_at, 0, auth)) == {
+            "state": "start_confirmed", "revision": 2, "receipt_id": key}
+    with connect_as("a") as db:
+        assert call(db, "worker_first_order", (account,)) == {
+            "purpose": "bitget-cbt-first-order/1", "approval_id": key, "start_id": key,
+            "symbol": "BTCUSDT", "max_planned_notional": "12.25", "expires_at": checked_at + 86400}
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        call(db, "start_pause", (account, 2, 0, auth))
+    with connect_as("a") as db:
+        assert call(db, "worker_first_order", (account,)) is None
+
+
+def test_generic_start_finish_cannot_activate_first_order_receipt(live_start):
+    fixture, account, _ = live_start
+    binding = token_bytes(32)
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        auth = clock(db)
+        proof = call(db, "first_start_prepare", (account, 1, "ETHUSDT", "6", RP, binding, token_bytes(32),
+                                                  auth + 90, 0, auth))
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        call(db, "first_start_claim", (account, proof["attempt_id"], RP, binding, 0, auth))
+    with connect_as("runtime") as db:
+        actor(db, fixture)
+        finish(db, account, proof["attempt_id"], binding, auth)
+    with connect_as("a") as db:
+        assert call(db, "worker_start", (account,))["receipt_id"] == proof["attempt_id"]
+        assert call(db, "worker_first_order", (account,)) is None

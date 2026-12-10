@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -15,15 +16,16 @@ import psycopg
 from investalo_bitget import AccountBinding, OwnerContext
 from investalo_bitget.futures_demo_signals import SYMBOLS
 from investalo_bitget.futures_demo_warmup import LiveWarmupSource
-from investalo_bitget.futures_live_order import LiveTradingCredential
+from investalo_bitget.futures_live_order import LiveOrderScope, LiveTradingCredential
 from investalo_bitget.futures_live_order_transport import send_live_market_order
 from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
 from investalo_bitget.futures_live_settlement import check_live_scope
 from investalo_bitget.transport import HTTPSReadTransport
 from investalo_credentials import KEKRing
 from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
-from investalo_workers.bitget_live_h1_orders import LiveH1FirstOrder
+from investalo_workers.bitget_live_h1_orders import LiveFirstOrderApproval, LiveH1FirstOrder
 from investalo_workers.bitget_live_h1_reconciliation import LiveH1Reconciliation
+from investalo_workers.bitget_live_outbox import LiveOrderOutbox
 from investalo_workers.bitget_live_start import LiveStartReceipt
 
 from .bitget_live_read_runtime import ROOT, LOGIN, KEY_VERSION, PG_CA, _configuration
@@ -37,6 +39,9 @@ from .passkey_request_assertion import LIVE_FUTURES_KEY_MODE
 
 STATE = Path("/run/bitget-live-h1-state")
 STATUS = "investalo-bitget-live-h1-observation/1"
+ORDER_CONFIG = Path("/run/bitget-live-order-config")
+ORDER_STATE = Path("/run/bitget-live-order-state")
+ORDER_WRITER = "investalo_bitget_live_trading_worker"
 
 
 def clock():
@@ -44,13 +49,13 @@ def clock():
 
 
 class LiveH1Runtime:
-    def __init__(self, *, outbox=None, publish_connect=None, read_first_approval=None):
+    def __init__(self, *, outbox=None, publish_connect=None, first_order_enabled=False):
         if (os.geteuid() != 10003 or os.getenv("BITGET_LIVE_H1_OBSERVER") != "1"
                 or any(name.startswith("PG") for name in os.environ)):
             raise ValueError("private live H1 observer disabled")
         if publish_connect is not None and outbox is None:
             raise ValueError("a restored live outbox is required to publish trades")
-        if read_first_approval is not None and (outbox is None or publish_connect is None):
+        if type(first_order_enabled) is not bool or first_order_enabled and (outbox is None or publish_connect is None):
             raise ValueError("first live order requires a restored journal and its scoped publisher")
         index = STATE.lstat()
         if STATE.is_symlink() or index.st_uid != 10003 or index.st_mode & 0o7777 != 0o700:
@@ -75,9 +80,10 @@ class LiveH1Runtime:
                                        read_setup=self.read_setup, account_client=self.account_client, clock=clock,
                                        reconciliation=reconciliation)
         self.first_order = None
-        if read_first_approval is not None:
+        if first_order_enabled:
             self.first_order = LiveH1FirstOrder(observer=self.observer, reconciliation=reconciliation,
-                read_start=self.read_start, read_first_approval=read_first_approval, lease=self.entry_lease,
+                read_start=self.read_start, read_first_approval=lambda: self.read_first_approval(outbox.scope),
+                lease=self.entry_lease,
                 send=send_live_market_order)
         self.read_setup()
 
@@ -104,6 +110,14 @@ class LiveH1Runtime:
     def read_start(self, setup):
         value = self.store.worker_start()
         return None if value is None else LiveStartReceipt.parse(value, account=self.account, setup=setup)
+
+    def read_first_approval(self, scope):
+        if (scope.tenant_id, scope.user_id, scope.account_id) != (
+            str(self.owner.tenant_id), str(self.owner.user_id), str(self.account),
+        ):
+            raise ValueError("wrong first live order scope")
+        value = self.store.worker_first_order()
+        return None if value is None else LiveFirstOrderApproval.parse(value, scope)
 
     def _key(self, setup):
         opened = self.store.read(setup.connection_id)
@@ -137,8 +151,9 @@ class LiveH1Runtime:
                 data = {"state": self.first_order.once()}
         except Exception:
             data = {"state": "observation_unavailable"}
+        armed = self.first_order is not None and data["state"] in ("first_basket_open", "order_reconciliation")
         data.update(schema=STATUS, tenant_id=str(self.owner.tenant_id), account_id=str(self.account),
-                    at=clock().isoformat(), execution_enabled=False)
+                    at=clock().isoformat(), execution_enabled=armed)
         payload = json.dumps(data, sort_keys=True, separators=(",", ":"))
         mac = hmac.digest(self.status_key, (STATUS + "\0" + payload).encode(), "sha256").hex()
         wire = json.dumps({"payload": payload, "mac": mac}, separators=(",", ":")).encode()
@@ -158,14 +173,61 @@ class LiveH1Runtime:
         return data
 
 
+@contextmanager
+def open_order_worker():
+    if os.getenv("BITGET_LIVE_FIRST_ORDER_EXECUTOR") != "1":
+        raise ValueError("private live H1 order worker disabled")
+    observer = LiveH1Runtime()
+    setup = observer.read_setup()
+    binding, _ = observer._key(setup)
+    scope = LiveOrderScope(str(binding.owner.tenant_id), str(binding.owner.user_id), str(observer.account),
+        str(setup.connection_id), binding.expected_uid, binding.expected_parent_id)
+    for root in (ORDER_CONFIG, ORDER_STATE):
+        stat = root.lstat()
+        if not root.is_dir() or root.is_symlink() or stat.st_uid != os.geteuid() or stat.st_mode & 0o7777 != 0o700:
+            raise ValueError("private live order directory required")
+    key = _read(str(ORDER_CONFIG / "journal-key"), limit=32, exact=32)
+    checkpoint = json.loads(_read(str(ORDER_CONFIG / "minimum-receipt"), limit=256))
+    if (type(checkpoint) is not dict or set(checkpoint) != {"sequence", "digest"}
+            or type(checkpoint["sequence"]) is not int or checkpoint["sequence"] < 1
+            or type(checkpoint["digest"]) is not str or not re.fullmatch("[0-9a-f]{64}", checkpoint["digest"])):
+        raise ValueError("external live journal receipt required")
+    password = _read(str(ORDER_CONFIG / "database-password"), limit=64, exact=64).decode("ascii")
+
+    @contextmanager
+    def publish_connect():
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=ORDER_WRITER, password=password,
+                              sslmode="verify-full", sslrootcert=PG_CA, connect_timeout=3,
+                              autocommit=False, gssencmode="disable",
+                              options="-c statement_timeout=4000 -c lock_timeout=2000") as db:
+            yield db
+
+    with publish_connect() as db:
+        writer = db.execute("SELECT SESSION_USER::text, tenant_id, user_id, "
+            "has_function_privilege(SESSION_USER,'platform.record_bitget_live_trade_fills(uuid,uuid,jsonb)','EXECUTE') "
+            "FROM platform.credential_context()").fetchall()
+        if writer != [(ORDER_WRITER, binding.owner.tenant_id, binding.owner.user_id, True)]:
+            raise ValueError("scoped live journal writer required")
+    with LiveOrderOutbox.open(ORDER_STATE / "orders.jsonl", scope=scope, key=key,
+                              minimum=(checkpoint["sequence"], checkpoint["digest"])) as journal:
+        yield LiveH1Runtime(outbox=journal, publish_connect=publish_connect, first_order_enabled=True)
+
+
+def run_worker(runtime):
+    while True:
+        runtime.once()
+        time.sleep(20)
+
+
 def main():
-    if sys.argv[1:] != ["--bitget-live-h1-observer"]:
-        return 1
     try:
-        runtime = LiveH1Runtime()
-        while True:
-            runtime.once()
-            time.sleep(20)
+        if sys.argv[1:] == ["--bitget-live-h1-observer"]:
+            run_worker(LiveH1Runtime())
+        elif sys.argv[1:] == ["--bitget-live-h1-orders"]:
+            with open_order_worker() as runtime:
+                run_worker(runtime)
+        else:
+            return 1
     except KeyboardInterrupt:
         return 0
     except Exception:

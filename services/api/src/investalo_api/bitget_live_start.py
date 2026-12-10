@@ -1,4 +1,5 @@
 """Dedicated trusted-BFF authority for starting and pausing live CBT."""
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,6 +18,8 @@ class Prepare(BaseModel):
     session_binding: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
     challenge: str = Field(min_length=43, max_length=43, repr=False)
     session_expires_at: int = Field(ge=1, le=SAFE_INTEGER)
+    first_symbol: str = Field(pattern=r"^(AVAX|BNB|BTC|ETH|LINK|SOL|XRP)USDT$")
+    first_max_planned_notional: str = Field(pattern=r"^(0|[1-9][0-9]{0,11})(\.[0-9]{1,8})?$")
 
     @field_validator("challenge")
     @classmethod
@@ -70,22 +73,23 @@ def create_bitget_live_start_router(settings: Settings) -> APIRouter:
     async def prepare(account: UUID, request: Request, identity: Identity):
         rp, _ = _purpose_configuration(settings, identity)
         body = parse_request(await request.body(), Prepare)
-        return execute(identity, "SELECT platform.bitget_live_start_prepare(%s,%s,%s,%s,%s,%s,%s,%s) AS result",
-                       (account, body.capital_revision, rp, bytes.fromhex(body.session_binding),
+        return execute(identity, "SELECT platform.bitget_live_first_start_prepare(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS result",
+                       (account, body.capital_revision, body.first_symbol, Decimal(body.first_max_planned_notional),
+                        rp, bytes.fromhex(body.session_binding),
                         decode_b64url(body.challenge, 32, 32), body.session_expires_at))
 
     @router.post("/{account}/claim")
     async def claim(account: UUID, request: Request, identity: Identity):
         rp, _ = _purpose_configuration(settings, identity)
         body = parse_request(await request.body(), Claim)
-        return execute(identity, "SELECT platform.bitget_live_start_claim(%s,%s,%s,%s,%s,%s) AS result",
+        return execute(identity, "SELECT platform.bitget_live_first_start_claim(%s,%s,%s,%s,%s,%s) AS result",
                        (account, UUID(body.attempt_id), rp, bytes.fromhex(body.session_binding)))
 
     @router.post("/{account}/finish")
     async def finish(account: UUID, request: Request, identity: Identity):
         rp, _ = _purpose_configuration(settings, identity)
         body = parse_request(await request.body(), Finish)
-        return execute(identity, "SELECT platform.bitget_live_start_finish(%s,%s,%s,%s,%s,%s,%s,%s,%s) AS result",
+        return execute(identity, "SELECT platform.bitget_live_first_start_finish(%s,%s,%s,%s,%s,%s,%s,%s,%s) AS result",
                        (account, UUID(body.attempt_id), rp, bytes.fromhex(body.session_binding),
                         body.counter, body.backed_up, body.checked_at))
 

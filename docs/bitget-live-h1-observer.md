@@ -113,8 +113,23 @@ Nach unbekannter Antwort liest der Wiederanlauf ausschließlich die
 ursprüngliche Order, Füllungen, Kontostände und Bills. Die Freigabe bleibt
 nach einem Versuch verbraucht, auch nach Neustart oder Stornierung.
 
-Der bisherige Produktionsstarter läuft im Beobachtungsmodus. Der
-Orderpfad benötigt einen installierten Herausgeber des Nachweises für die
-erste Order und ein eigenes Echtgeldjournal mit seinem Journal-Login.
-Die automatische Verwaltung laufender Echtgeld-Baskets einschließlich
-Nachkäufen und Schutzorders bleibt vor dem Rollout offen.
+Migration 030 ergänzt die Erstorder-Konditionen in der Passkey-Vorschau.
+Der Betreiber wählt Kontrakt und maximalen geplanten Orderwert. Der
+Bestätigungsschritt speichert den eigenen Erstorder-Nachweis zusammen mit
+der Startfreigabe. Der Worker erhält ihn für 24 Stunden und nur für den
+aktuellen Start. Eine gewöhnliche Startfreigabe ohne diese Konditionen
+erteilt keine Erstorder-Freigabe.
+
+Das optionale Overlay für den ersten Echtgeldauftrag setzt einen
+vorhandenen, konto- und schlüsselgebundenen Orderjournalstand, dessen
+externes Mindest-Receipt und den getrennten SQL-Journal-Login voraus.
+Der Starter prüft den SQL-Login und dessen zugeordneten Nutzer vor dem
+ersten H1-Zyklus. Der Produktionsbeobachter nutzt den Lese-Startmodus.
+
+Für die erste eigene Position kann der Worker den bereits im CBT-Kern
+definierten Notausstieg bei höchstens 45 Prozent des ersten Fillpreises als
+Reduce-only-Order abwickeln. Er prüft den eigenen Restbestand, speichert
+den Versuch vor dem POST und gleicht den tatsächlichen Verkauf danach ab.
+Eine Pause oder ein geändertes Budget für neue Einstiege blockieren diesen
+Ausstieg nicht. Automatische Nachkäufe und börsenseitiger Trailing-Schutz
+sind weiterhin Voraussetzungen für den vollständigen CBT-Betrieb.
