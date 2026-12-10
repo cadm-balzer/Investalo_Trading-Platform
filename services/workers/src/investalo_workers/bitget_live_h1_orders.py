@@ -1,4 +1,4 @@
-"""Private live H1 pilot entry, add-ons and emergency reduction."""
+"""Echtgeld H1 entries, basket management and native recovery."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_CEILING
@@ -66,13 +66,14 @@ class LiveFirstOrderApproval:
 
 
 class LiveH1FirstOrder:
-    def __init__(self, *, observer, reconciliation, read_start, read_first_approval, lease, send, send_stop=None):
+    def __init__(self, *, observer, reconciliation, read_start, read_first_approval, lease, send, send_stop=None, read_continuous=None):
         if type(observer) is not LiveH1Observer or type(reconciliation) is not LiveH1Reconciliation:
             raise ValueError("native H1 source and authenticated live journal required")
         self.observer = observer
         self.reconciliation = reconciliation
         self.outbox = reconciliation.outbox
         self.read_start = read_start
+        self.read_continuous = read_continuous
         self.read_first_approval = read_first_approval
         self.lease = lease
         self.send = send
@@ -81,7 +82,10 @@ class LiveH1FirstOrder:
 
     @precise
     def once(self):
-        """A committed attempt ends first-order dispatch, including after a process restart."""
+        """Run one authenticated recovery, protection and H1 admission pass."""
+        return self._run_account() if self.read_continuous is not None else self._run_pilot()
+
+    def _run_pilot(self):
         self.reconciliation.restore_activity()
         if self.outbox.pending is not None:
             return "order_reconciliation"
@@ -110,15 +114,129 @@ class LiveH1FirstOrder:
         if not hour <= window.fetched_at <= self.clock() < hour + SIGNAL_TTL:
             return "waiting_h1_close"
 
-        # Fetch market data first. The admission and financial baseline then use
-        # one private cohort and share its unextended expiry through the POST.
         market = self.observer.market.read()
-        row, = (row for row in market.contracts if row["symbol"] == first.symbol)
-        limits = LiveMarketLimits.from_contract(row, first.symbol)
-        price = dict(market.asks)[first.symbol]
+        return self._open_basket(setup, start, first.symbol, hour, window, market, first=first)
+
+    def _run_account(self):
+        # Match Demo: recover, manage protection/exits, honor pause, then admit H1 buys.
+        stop_rows = self.outbox.native_stops
+        self.reconciliation.restore_activity(recover_order=not stop_rows)
+        if stop_rows:
+            state = self._recover_account_stops(stop_rows)
+            if state is not None:
+                return state
+        if self.outbox.pending is not None:
+            return "order_reconciliation"
+
+        setup = self.observer.read_setup()
+        start = self.read_continuous(setup) if setup.account_status != "paused" else None
+        if start is None and not self.outbox.has_attempts:
+            return self._run_pilot()
+
+        now = self.clock()
+        hour = boundary(now)
+        by_symbol = {stop.command.symbol: stop for stop in self.outbox.native_stops}
+        for symbol in self.outbox.open_symbols:
+            if symbol in by_symbol:
+                progress = self._protect_native(by_symbol[symbol])
+            else:
+                progress = self._manage_basket(symbol, setup=setup, start=None, hour=hour, window=None)
+            if self.outbox.pending is not None or any(not stop.confirmed for stop in self.outbox.native_stops):
+                return progress
+            if progress in ("native_stop_pending", "exit_account_blocked", "native_stop_account_blocked"):
+                return progress
+
+        if start is None:
+            pilot = self.read_first_approval() if setup.account_status != "paused" else None
+            if pilot is not None and pilot.symbol in self.outbox.open_symbols and pilot.symbol not in by_symbol:
+                original = self.outbox.basket_rows(pilot.symbol)[0][0]
+                if original.command_id == str(uuid5(pilot.approval_id, "bitget-cbt-first-order/1")):
+                    return self._manage_first_basket()
+            return "buys_paused_positions_managed" if self.outbox.open_symbols else "waiting_for_continuous_start"
+        if self.clock() >= hour + SIGNAL_TTL:
+            return "running_waiting_h1"
+        window = self.observer.warmup.collect(SYMBOLS, hour)
+        if window.end != hour or window.symbols != SYMBOLS:
+            raise ValueError("original current H1 series required")
+        if not hour <= window.fetched_at <= self.clock() < hour + SIGNAL_TTL:
+            return "running_waiting_h1"
+
+        eligible = self.observer._initial_signals(window)
+        open_symbols = self.outbox.open_symbols
+        outcome = "running_waiting_h1"
+        for symbol in start.symbols:
+            if symbol in open_symbols:
+                if symbol in by_symbol:
+                    continue
+                progress = self._manage_basket(symbol, setup=setup, start=start, hour=hour, window=window)
+            elif symbol in eligible and len(open_symbols) < start.basket_limit:
+                progress = self._open_basket(setup, start, symbol, hour, window, self.observer.market.read())
+            else:
+                continue
+            if self.outbox.pending is not None or progress == "order_reconciliation":
+                return progress
+            if progress not in ("first_basket_open", "waiting_next_h1_close"):
+                outcome = progress
+        return outcome
+
+    def _recover_account_stops(self, stops):
+        setup = self.observer.read_setup()
+        client, binding = self.observer.account_client(setup)
+        key = self.reconciliation._key(setup)
+        histories = {}
+        unresolved = False
+
+        def guard():
+            if self.reconciliation._key(self.observer.read_setup()) != key:
+                raise ValueError("live protection credentials changed")
+
+        for stop in stops:
+            pending = client.read_stop_plans(binding.owner, binding, stop, history=False)
+            guard()
+            if pending:
+                plan, = pending
+                plan_id, trigger = stop.match(plan)
+                if trigger != stop.trigger:
+                    unresolved = True
+                elif not stop.confirmed:
+                    self.outbox.record_native_stop(replace(stop, plan_id=plan_id, confirmed=True, previous=None))
+                continue
+            history = client.read_stop_plans(binding.owner, binding, stop, history=True)
+            guard()
+            executed = [row for row in history if row.get("clientOid") == stop.client_oid]
+            if len(executed) != 1 or executed[0].get("planStatus") != "executed":
+                unresolved = True
+            else:
+                stop.match(executed[0], executed=True)
+                histories[stop.command.symbol] = executed[0]
+        if histories or self.outbox.pending is not None:
+            if unresolved:
+                return "native_stop_pending"
+            settled = self.outbox.settle_batch(client=client, owner=binding.owner, binding=binding,
+                                               histories=histories, before_commit=guard)
+            return "order_settled" if settled else "order_reconciliation"
+        return "native_stop_pending" if unresolved else None
+
+    def _open_basket(self, setup, start, symbol, hour, window, market, *, first=None):
+        rows = self.outbox.basket_rows(symbol)
+        scope = self.outbox.scope
+        cycle = 1
+        if rows:
+            closing = rows[-1][1]
+            if closing.remaining_quantity or window.frames[-2].close_time <= closing.executed_at:
+                return "waiting_next_h1_close"
+            cycle = closing.cycle + 1
+        command_id = (uuid5(first.approval_id, "bitget-cbt-first-order/1") if first is not None else
+                      uuid5(UUID(scope.account_id), f"bitget-cbt-entry/1/{symbol}/{cycle}/{hour.isoformat()}"))
+        if self.outbox.attempted(str(command_id)):
+            return "waiting_next_h1_close"
+
+        row, = (row for row in market.contracts if row["symbol"] == symbol)
+        limits = LiveMarketLimits.from_contract(row, symbol)
+        price = dict(market.asks)[symbol]
         tick = self._price_tick(row)
         client, binding = self.observer.account_client(setup)
-        cohort, money = client.capture_entry(binding.owner, binding, scope, contract=first.symbol)
+        cohort, money = client.capture_entry(binding.owner, binding, scope, contract=symbol)
         now = self.clock()
         admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=start.capital,
                                                  basket_limit=start.basket_limit,
@@ -128,81 +246,88 @@ class LiveH1FirstOrder:
             return "account_blocked"
         quantity, reason = live_first_stage_size(capital, price, limits)
         planning_price = price * NATIVE_ENTRY_PRICE_FACTOR
-        if reason or quantity * planning_price > first.max_planned_notional:
-            return reason or "first_order_above_approved_notional"
+        if reason:
+            return reason
+        if first is not None and quantity * planning_price > first.max_planned_notional:
+            return "first_order_above_approved_notional"
         if market.earliest_at is None or market.earliest_at > market.observed_at:
             return "entry_evidence_expired"
         expires_at = min(hour + SIGNAL_TTL, market.earliest_at + QUOTE_TTL, money.first_at + QUOTE_TTL,
-                         admission.expires_at, first.expires_at)
+                         admission.expires_at)
+        if first is not None:
+            expires_at = min(expires_at, first.expires_at)
         if not market.observed_at <= now < expires_at:
             return "entry_evidence_expired"
-        command = LiveOrderCommand(scope, str(uuid5(first.approval_id, "bitget-cbt-first-order/1")), first.symbol, "buy",
+        command = LiveOrderCommand(scope, str(command_id), symbol, "buy",
             quantity, Decimal(0), limits, planning_price, capital, start.capital_revision,
             start.credential_revision,
             digest(("bitget-live-h1-entry/1", window.source_digest, market.source_digest,
                     cohort.response_hashes, money.source_sha256)), expires_at)
-        baseline = LiveMoneyBaseline(money, tick, 1)
+        baseline = LiveMoneyBaseline(money, tick, cycle)
         lease = self.lease(setup, scope, expires_at)
 
         def authorize(candidate):
             current = self.observer.read_setup()
-            at = self.clock()
-            if (candidate != command or current != setup or self.read_start(current) != start
-                    or self.read_first_approval() != first or at >= expires_at):
+            read_control = self.read_start if first is not None else self.read_continuous
+            if (candidate != command or current != setup or read_control(current) != start
+                    or first is not None and self.read_first_approval() != first or self.clock() >= expires_at):
                 raise ValueError("live H1 approval changed before dispatch")
             cohort.check(binding, self.clock())
-            return digest(("bitget-live-first-entry/1", str(first.approval_id), str(start.receipt_id),
-                           command.record()))
+            authority = ("bitget-live-first-entry/1", str(first.approval_id)) if first is not None else (
+                "bitget-live-cycle-entry/1", cycle)
+            return digest((*authority, str(start.receipt_id), command.record()))
 
         self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=baseline,
-                             transport=lambda packet: self.send(command, packet), clock=self.clock, first_only=True)
+                             transport=lambda packet: self.send(command, packet), clock=self.clock,
+                             first_only=first is not None)
         return "order_reconciliation"
 
     def _manage_first_basket(self):
-        rows = self.outbox.settlements
-        if not rows or not rows[-1][1].remaining_quantity:
+        if not self.outbox.open_symbols:
             return "first_order_observed"
-        opening, first_fill = rows[0]
-        _, last = rows[-1]
-        prior_attempt = self.outbox.last_attempt
-        if (opening.side != "buy" or opening.before_quantity or first_fill.cycle != 1
-                or prior_attempt is None or prior_attempt.symbol != opening.symbol
-                or any(command.symbol != opening.symbol or fill.cycle != 1 for command, fill in rows)):
-            raise ValueError("first live basket ownership is unconfirmed")
-
+        symbol, = self.outbox.open_symbols
         setup = self.observer.read_setup()
         now = self.clock()
         hour = boundary(now)
         start = None
         window = None
-        if (prior_attempt.side != "sell" and len(rows) < 5 and setup.account_status != "paused"
-                and now - hour < SIGNAL_TTL and not self.outbox.add_ons_locked(opening.symbol, 1)):
+        if setup.account_status != "paused" and now - hour < SIGNAL_TTL and not self.outbox.add_ons_locked(symbol, 1):
             start = self.read_start(setup)
-            if start is not None and opening.symbol in start.symbols:
+            if start is not None and symbol in start.symbols:
                 window = self.observer.warmup.collect(start.symbols, hour)
+        return self._manage_basket(symbol, setup=setup, start=start, hour=hour, window=window)
 
-        market = self.observer.market.read()
-        last_price = next(mark.price for mark in market.trade if mark.symbol == opening.symbol)
+    def _manage_basket(self, symbol, *, setup, start, hour, window, market=None):
+        rows = self.outbox.basket_rows(symbol)
+        opening, first_fill = rows[0]
+        _, last = rows[-1]
+        prior_attempt = self.outbox.latest_attempt(symbol)
+        if (opening.side != "buy" or opening.before_quantity or prior_attempt is None
+                or not last.remaining_quantity):
+            raise ValueError("live basket ownership is unconfirmed")
+
+        market = market if market is not None else self.observer.market.read()
+        last_price = next(mark.price for mark in market.trade if mark.symbol == symbol)
         client, binding = self.observer.account_client(setup)
         scope = self.outbox.scope
-        cohort, money = client.capture_entry(binding.owner, binding, scope, contract=opening.symbol)
+        cohort, money = client.capture_entry(binding.owner, binding, scope, contract=symbol)
         now = self.clock()
         admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=None, basket_limit=3,
                                                  allow_blank_grant=client.allow_blank_grant)
-        native = money.target(opening.symbol)
+        native = money.target(symbol)
         if admission.blockers or native is None or native.margin != sum(fill.margin_delta for _, fill in rows):
             return "exit_account_blocked"
         if prior_attempt.side != "sell" and last_price > first_fill.quote / first_fill.quantity * Decimal(".45"):
-            state = self._add_on(rows, setup, start, hour, window, market, last_price, cohort, native, money, binding)
+            state = self._add_on(rows, setup, start, hour, window, market, last_price, cohort, native, money, binding, admission.other_free_margin_reserved)
             if state == "basket_add_ons_locked" and self.send_stop is not None:
-                return self._protect_native(None)
+                return self._protect_native(symbol=symbol)
             return state
         return self._dispatch_exit(rows, setup, market, last_price, cohort, money, binding)
 
     def _dispatch_exit(self, rows, setup, market, last_price, cohort, money, binding):
         opening, first_fill = rows[0]
         _, last = rows[-1]
-        prior_attempt = self.outbox.last_attempt
+        prior_attempt = self.outbox.latest_attempt(opening.symbol)
         scope = self.outbox.scope
         now = self.clock()
         row, = (row for row in market.contracts if row["symbol"] == opening.symbol)
@@ -224,12 +349,12 @@ class LiveH1FirstOrder:
         def authorize(candidate):
             current = self.observer.read_setup()
             if (candidate != command or self.reconciliation._key(current) != self.reconciliation._key(setup)
-                    or self.outbox.settlements != rows or self.clock() >= expires):
+                    or self.outbox.basket_rows(opening.symbol) != rows or self.clock() >= expires):
                 raise ValueError("live H1 exit ownership changed before dispatch")
             cohort.check(binding, self.clock())
             return digest(("bitget-live-protective-reduction/1", command.record()))
 
-        self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=LiveMoneyBaseline(money, tick, 1),
+        self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=LiveMoneyBaseline(money, tick, last.cycle),
                              transport=lambda packet: self.send(command, packet), clock=self.clock)
         return "order_reconciliation"
 
@@ -264,10 +389,12 @@ class LiveH1FirstOrder:
         return "native_stop_closed" if result is not None else "native_stop_pending"
 
     @precise
-    def _protect_native(self, previous):
+    def _protect_native(self, previous=None, *, symbol=None):
         if self.send_stop is None:
             return "native_stop_pending"
-        rows = self.outbox.settlements
+        if previous is not None:
+            symbol = previous.command.symbol
+        rows = self.outbox.basket_rows(symbol)
         opening, _ = rows[0]
         _, latest = rows[-1]
         symbol = opening.symbol
@@ -291,10 +418,11 @@ class LiveH1FirstOrder:
         target = money.target(symbol)
         if (admission.blockers or target is None or target.margin != sum(result.margin_delta for _, result in rows)):
             return "native_stop_account_blocked"
-        if plan_id is not None and not any(
-                item.symbol == symbol and item.family == "profit_loss" and item.native_id == plan_id
-                for item in cohort.pending):
+        known_plans = {(item.symbol, item.native_id) for item in cohort.pending if item.family == "profit_loss"}
+        if any((stop.command.symbol, stop.plan_id) not in known_plans for stop in self.outbox.native_stops):
             return "native_stop_pending"
+        if self.read_continuous is not None and self.outbox.native_stops:
+            self.outbox.checkpoint_money(money)
         if market.earliest_at is None or market.earliest_at > market.observed_at:
             return "native_stop_evidence_expired"
         expires = min(market.earliest_at + QUOTE_TTL, money.first_at + QUOTE_TTL, cohort.expires_at)
@@ -317,7 +445,7 @@ class LiveH1FirstOrder:
             # before-image keeps the eventual wallet/bills proof bounded.
             same_money = (previous.baseline.snapshot.cash == money.cash
                           and previous.baseline.snapshot.positions == money.positions)
-            if same_money and now - previous.at < timedelta(hours=1):
+            if self.read_continuous is not None or same_money and now - previous.at < timedelta(hours=1):
                 return "native_stop_active"
             trigger = old_trigger
             refresh = True
@@ -338,7 +466,8 @@ class LiveH1FirstOrder:
 
         def guard(expected):
             if (self.reconciliation._key(self.observer.read_setup()) != self.reconciliation._key(setup)
-                    or self.outbox.settlements != rows or self.outbox.native_stop != expected
+                    or self.outbox.basket_rows(symbol) != rows or next(
+                        (stop for stop in self.outbox.native_stops if stop.command.symbol == symbol), None) != expected
                     or self.clock() >= expires):
                 raise ValueError("live stop scope changed")
             cohort.check(binding, self.clock())
@@ -351,27 +480,29 @@ class LiveH1FirstOrder:
         self.send_stop(lease, stop, self.clock())
         return "native_stop_pending"
 
-    def _add_on(self, rows, setup, start, hour, window, market, last_price, cohort, native, money, binding):
+    def _add_on(self, rows, setup, start, hour, window, market, last_price, cohort, native, money, binding,
+                other_reserved):
         opening, _ = rows[0]
         _, last = rows[-1]
         symbol = opening.symbol
         average = sum(fill.quote for _, fill in rows) / last.remaining_quantity
         activation = average * Decimal("1.05")
-        if self.outbox.add_ons_locked(symbol, 1):
+        if self.outbox.add_ons_locked(symbol, last.cycle):
             return "basket_add_ons_locked"
         if market.earliest_at is None or not market.earliest_at <= market.observed_at <= self.clock() < market.earliest_at + QUOTE_TTL:
             return "entry_evidence_expired"
         if last_price >= activation:
-            self.outbox.lock_add_ons(symbol, 1, market.source_digest)
+            self.outbox.lock_add_ons(symbol, last.cycle, market.source_digest)
             return "basket_add_ons_locked"
-        if window is None or start is None or window.symbols != start.symbols or window.end != hour:
+        if (window is None or start is None or not set(start.symbols) <= set(window.symbols)
+                or window.end != hour):
             return "first_basket_open"
         bars = tuple(frame.trade[window.symbols.index(symbol)] for frame in window.frames)
         if (not bars or bars[-1].close_time != hour or bars[0].open_time > last.executed_at
                 or not hour <= window.fetched_at <= self.clock() < hour + SIGNAL_TTL):
             return "add_on_history_unconfirmed"
         if any(bar.close_time > last.executed_at and bar.high >= activation for bar in bars):
-            self.outbox.lock_add_ons(symbol, 1, window.source_digest)
+            self.outbox.lock_add_ons(symbol, last.cycle, window.source_digest)
             return "basket_add_ons_locked"
         if len(rows) >= 5 or not self._rearmed(bars, last.executed_at):
             return "first_basket_open"
@@ -386,11 +517,11 @@ class LiveH1FirstOrder:
         quantity, reason = live_stage_size(opening.frozen_capital, ask, limits, stage=stage)
         if reason:
             return reason
-        if not self._funds_cover_add_on(rows, opening.frozen_capital, stage, quantity * price, row, native, cohort.wallet):
+        if not self._funds_cover_add_on(rows, opening.frozen_capital, stage, quantity * price, row, native, cohort.wallet, other_reserved):
             return "add_on_margin_unavailable"
         scope = self.outbox.scope
         command_id = str(uuid5(UUID(opening.command_id), f"add-on/{stage}/{hour.isoformat()}"))
-        if self.outbox.last_attempt.command_id == command_id:
+        if self.outbox.attempted(command_id):
             return "waiting_next_h1_close"
         expires_at = min(hour + SIGNAL_TTL, market.earliest_at + QUOTE_TTL,
                          money.first_at + QUOTE_TTL, cohort.expires_at)
@@ -404,14 +535,21 @@ class LiveH1FirstOrder:
 
         def authorize(candidate):
             current = self.observer.read_setup()
-            if (candidate != command or current != setup or self.read_start(current) != start
-                    or self.outbox.settlements != rows or self.outbox.add_ons_locked(symbol, 1)
+            control = self.read_continuous(current) if self.read_continuous is not None else None
+            if control is None:
+                pilot = self.read_first_approval()
+                if pilot is not None and opening.command_id == str(uuid5(pilot.approval_id, "bitget-cbt-first-order/1")):
+                    control = self.read_start(current)
+                elif self.read_continuous is None:
+                    control = self.read_start(current)
+            if (candidate != command or current != setup or control != start
+                    or self.outbox.basket_rows(symbol) != rows or self.outbox.add_ons_locked(symbol, last.cycle)
                     or self.clock() >= expires_at):
                 raise ValueError("live add-on terms changed before dispatch")
             cohort.check(binding, self.clock())
             return digest(("bitget-live-cbt-add-on/1", str(start.receipt_id), command.record()))
 
-        baseline = LiveMoneyBaseline(money, self._price_tick(row), 1)
+        baseline = LiveMoneyBaseline(money, self._price_tick(row), last.cycle)
         self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=baseline,
                              transport=lambda packet: self.send(command, packet), clock=self.clock)
         return "order_reconciliation"
@@ -428,7 +566,7 @@ class LiveH1FirstOrder:
         return rearmed and indicator.rsi is not None and indicator.rsi < 30
 
     @staticmethod
-    def _funds_cover_add_on(rows, frozen, stage, notional, row, native, wallet):
+    def _funds_cover_add_on(rows, frozen, stage, notional, row, native, wallet, other_reserved):
         rate = parse.amount(row.get("takerFeeRate"))
         if rate is None or not Decimal(0) < rate < Decimal(1):
             return False
@@ -438,7 +576,8 @@ class LiveH1FirstOrder:
         new_margin = notional / 2
         remaining_margin = new_margin + sum(basket_stage_capitals(principal, QUANTUM)[stage:])
         return (native.margin + remaining_margin <= principal and spent_cost + notional * rate <= reserved_cost
-                and remaining_margin + reserved_cost - spent_cost <= min(wallet.available, wallet.isolated_max_available))
+                and remaining_margin + reserved_cost - spent_cost <=
+                min(wallet.available, wallet.isolated_max_available) - other_reserved)
 
     @staticmethod
     def _price_tick(row):

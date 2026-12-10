@@ -21,7 +21,7 @@ class LiveH1Reconciliation:
             raise ValueError("the original live journal connection is unavailable")
         return setup.connection_id, setup.credential_revision, setup.storage_version
 
-    def restore_activity(self):
+    def restore_activity(self, *, recover_order=True):
         """Recover the original attempted order via GET, then publish committed rows."""
         setup = self.read_setup()
         key_revision = self._key(setup)
@@ -31,7 +31,7 @@ class LiveH1Reconciliation:
                 raise ValueError("the Futures key changed during live order recovery")
 
         pending = self.outbox.pending
-        if pending is not None:
+        if pending is not None and recover_order:
             if pending.credential_revision != setup.credential_revision:
                 raise ValueError("the live order was attempted with a different key revision")
             client, binding = self.account_client(setup)

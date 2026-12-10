@@ -18,13 +18,23 @@ const rejected = () => new Error("BITGET_LIVE_START_REJECTED");
 const path = (account: string) => `/v1/bitget-live/control/${account}`;
 export function bitgetLiveStartEnabled() { return process.env.COCKPIT_BITGET_LIVE_START === "1"; }
 
+function strategy(selected: unknown, basketLimit: unknown) {
+  const limit = credentialInteger(basketLimit, 3);
+  if (!Array.isArray(selected) || !selected.length || selected.length > 7 || limit > 7 ||
+      selected.some(candidate => !symbols.some(symbol => symbol === candidate)) ||
+      new Set(selected).size !== selected.length) throw rejected();
+  return { symbols: selected as readonly string[], basketLimit: limit };
+}
+
 function status(value: unknown): LiveStartStatus {
-  const item = exactObject(value, ["state", "revision", "receipt_id"]);
+  const item = exactObject(value, ["state", "revision", "receipt_id", "symbols", "basket_limit"]);
+  const configured = strategy(item.symbols, item.basket_limit);
+  const fields = { symbols: configured.symbols, basket_limit: configured.basketLimit };
   const revision = credentialInteger(item.revision);
   if (revision > 2_147_483_647) throw rejected();
-  if (item.state === "paused" && item.receipt_id === null) return { state: item.state, revision, receipt_id: null };
-  if ((item.state !== "start_confirmed" && item.state !== "stale") || revision === 0) throw rejected();
-  return { state: item.state, revision, receipt_id: canonicalUuid(item.receipt_id) };
+  if (item.state === "paused" && item.receipt_id === null) return { state: item.state, revision, receipt_id: null, ...fields };
+  if ((item.state !== "start_confirmed" && item.state !== "stale" && item.state !== "pilot_confirmed") || revision === 0) throw rejected();
+  return { state: item.state, revision, receipt_id: canonicalUuid(item.receipt_id), ...fields };
 }
 
 function terms(value: unknown, account: string) {
@@ -34,26 +44,13 @@ function terms(value: unknown, account: string) {
   if (item.purpose !== "bitget-cbt-live-start/1" || item.account_id !== account ||
       typeof item.account_name !== "string" || !item.account_name.length || item.account_name.length > 120 ||
       /[\u0000-\u001f\u007f]/.test(item.account_name) || Number(capital.capital_usdt) <= 0 || capital.revision < 1 ||
-      item.leverage !== 2 || item.basket_limit !== 3 || JSON.stringify(item.symbols) !== JSON.stringify(symbols)) throw rejected();
+      item.leverage !== 2) throw rejected();
   return {
     accountName: item.account_name, capital: capital.capital_usdt, capitalRevision: capital.revision,
     connectionId: canonicalUuid(item.connection_id), credentialRevision: credentialInteger(item.credential_revision, 1),
     storageVersion: credentialInteger(item.storage_version, 1), controlRevision: credentialInteger(item.control_revision),
-    leverage: 2, basketLimit: 3, symbols,
+    leverage: 2, ...strategy(item.symbols, item.basket_limit),
   };
-}
-
-function firstOrder(symbol: unknown, maxNotional: unknown) {
-  const { capital_usdt: maxPlannedNotional } = liveCapitalUpdate(maxNotional, 0);
-  const selected = symbols.find(candidate => candidate === symbol);
-  if (!selected || Number(maxPlannedNotional) < 5) throw rejected();
-  return { symbol: selected, maxPlannedNotional, validSeconds: 86400 };
-}
-
-function firstOrderTerms(value: unknown) {
-  const item = exactObject(value, ["purpose", "symbol", "max_planned_notional", "valid_seconds"]);
-  if (item.purpose !== "bitget-cbt-first-order/1" || item.valid_seconds !== 86400) throw rejected();
-  return firstOrder(item.symbol, item.max_planned_notional);
 }
 
 export async function readBitgetLiveStartStatus(session: Session, account: string) {
@@ -78,7 +75,7 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
     if (!runtime?.keyMode || !runtime.matches(session)) throw rejected();
     const account = runtime.accountId, owner = runtime.userId;
     const rpId = new URL(config.origin).hostname;
-    const sessionBinding = sha256(`bitget-cbt-live-start/1:${actionProofBinding({
+    const sessionBinding = sha256(`bitget-cbt-live-continuous/1:${actionProofBinding({
       handle: originalHandle, session, origin: config.origin,
     })}`);
     async function guard() {
@@ -112,27 +109,27 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
 
     const factor = await actor();
     if (!factor || factor.status !== "active" || factor.enrollment_epoch !== session.authEpoch) throw rejected();
-    const fields = ["attempt_id", "terms", "first_order", "prepared_at", "expires_at", "passkey_id", "passkey_version"];
+    const fields = ["attempt_id", "terms", "prepared_at", "expires_at", "passkey_id", "passkey_version"];
     const prepare = phase === "prepare";
-    const value = exactObject(input, prepare ? ["capital_revision", "first_symbol", "first_max_planned_notional"] :
+    const value = exactObject(input, prepare ? ["capital_revision", "symbols", "basket_limit"] :
       ["attempt_id", "terms_digest", "response"]);
-    const requestedFirst = prepare ? firstOrder(value.first_symbol, value.first_max_planned_notional) : null;
+    const requested = prepare ? strategy(value.symbols, value.basket_limit) : null;
     const requestedAttempt = prepare ? null : canonicalUuid(value.attempt_id);
     const challenge = prepare ? randomToken() : null;
     const wire = prepare ? await post("prepare", {
-      first_symbol: requestedFirst!.symbol, first_max_planned_notional: requestedFirst!.maxPlannedNotional,
+      symbols: requested!.symbols, basket_limit: requested!.basketLimit,
       capital_revision: credentialInteger(value.capital_revision, 1), session_binding: sessionBinding, challenge,
       session_expires_at: session.expiresAt,
     }) : await post("claim", { attempt_id: requestedAttempt, session_binding: sessionBinding });
     const attempt = exactObject(wire, prepare ? fields : [...fields, "challenge"]);
     const attemptId = canonicalUuid(attempt.attempt_id), signedTerms = terms(attempt.terms, account);
-    const selected = firstOrderTerms(attempt.first_order);
     const expiresAt = credentialInteger(attempt.expires_at, 1);
-    const termsDigest = sha256(JSON.stringify(["bitget-cbt-first-order/1", attemptId, signedTerms, selected]));
+    const termsDigest = sha256(JSON.stringify(["bitget-cbt-live-continuous/1", attemptId, signedTerms]));
     if (attempt.passkey_id !== factor.passkey_id || attempt.passkey_version !== factor.storage_version ||
         expiresAt > session.expiresAt ||
         (prepare ? signedTerms.capitalRevision !== value.capital_revision ||
-          JSON.stringify(selected) !== JSON.stringify(requestedFirst) :
+          signedTerms.basketLimit !== requested!.basketLimit ||
+          JSON.stringify(signedTerms.symbols) !== JSON.stringify(requested!.symbols) :
           attemptId !== requestedAttempt || typeof value.terms_digest !== "string" ||
           !sameSecret(termsDigest, value.terms_digest))) throw rejected();
     const expected = {
@@ -148,7 +145,6 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
       const preview: LiveStartPreview = {
         attemptId, termsDigest, options, accountName: signedTerms.accountName, capital: signedTerms.capital,
         leverage: signedTerms.leverage, basketLimit: signedTerms.basketLimit, symbols: signedTerms.symbols,
-        firstOrder: selected,
       };
       return Response.json(preview, { headers });
     }
@@ -157,7 +153,8 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
     const result = status(await post("finish", { attempt_id: attemptId, session_binding: sessionBinding,
       counter: verified.newCounter, checked_at: verified.checkedAt, backed_up: verified.backedUp }));
     if (result.state !== "start_confirmed" || result.receipt_id !== attemptId ||
-        result.revision !== signedTerms.controlRevision + 1) throw rejected();
+        result.revision !== signedTerms.controlRevision + 1 || result.basket_limit !== signedTerms.basketLimit ||
+        JSON.stringify(result.symbols) !== JSON.stringify(signedTerms.symbols)) throw rejected();
     return Response.json(result, { headers });
   } catch (error) {
     return Response.json({ error: true }, { status: error instanceof BackendError ? error.status : 400, headers });

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { browserBytes, serializeBrowserProofAssertion } from "@/lib/passkey-browser-proof";
-import { formatLiveCapital, parseLiveCapitalInput } from "@/lib/bitget-live-capital-contract";
+import { formatLiveCapital } from "@/lib/bitget-live-capital-contract";
 import { BITGET_LIVE_SYMBOLS, type LiveStartPreview, type LiveStartStatus } from "@/lib/bitget-live-start-contract";
 
 export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
@@ -11,9 +11,9 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
   const [preview, setPreview] = useState<LiveStartPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
-  const [firstSymbol, setFirstSymbol] = useState("");
-  const [firstNotional, setFirstNotional] = useState("");
-  const maximum = parseLiveCapitalInput(firstNotional);
+  const [selected, setSelected] = useState(initial.symbols);
+  const [basketLimit, setBasketLimit] = useState(initial.basket_limit);
+  const changed = selected.join() !== status.symbols.join() || basketLimit !== status.basket_limit;
   const inFlight = useRef(false);
 
   async function post<T>(action: "prepare" | "finish" | "pause", body: Record<string, unknown>): Promise<T> {
@@ -29,7 +29,7 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
     inFlight.current = true; setBusy(true);
     try {
       if (action === "prepare") setPreview(await post<LiveStartPreview>("prepare", {
-        capital_revision: capitalRevision, first_symbol: firstSymbol, first_max_planned_notional: maximum,
+        capital_revision: capitalRevision, symbols: selected, basket_limit: basketLimit,
       }));
       else if (action === "pause") {
         setStatus(await post<LiveStartStatus>("pause", { revision: status.revision }));
@@ -60,36 +60,43 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
     <p role="status">{unknown ? "Status unbestätigt. Lade die Seite neu." :
       status.state === "start_confirmed" ? "Startfreigabe gespeichert. Der Worker prüft die Handelsvoraussetzungen." :
       status.state === "stale" ? "Die bisherige Freigabe ist abgelaufen. Prüfe die aktuellen Konditionen." :
+      status.state === "pilot_confirmed" ? "Die Pilotfreigabe ist gespeichert. Für den Dauerbetrieb ist eine Startfreigabe erforderlich." :
       "Automatische Einstiege sind pausiert."}</p>
+    {unknown && <button type="button" onClick={() => window.location.reload()}>Status neu laden</button>}
     {preview ? <>
       <dl>
         <dt>Handelskonto</dt><dd>{preview.accountName}</dd>
         <dt>CBT-Handelskapital</dt><dd>{formatLiveCapital(preview.capital)} USDT</dd>
         <dt>Handelsgrenzen</dt><dd>Isoliert, {preview.leverage}× Hebel, maximal {preview.basketLimit} gleichzeitige Baskets</dd>
         <dt>Kontrakte</dt><dd>{preview.symbols.join(", ")}</dd>
-        <dt>Erster Echtgeldauftrag</dt>
-        <dd>{preview.firstOrder.symbol} · geplanter Höchstwert {formatLiveCapital(preview.firstOrder.maxPlannedNotional)} USDT
-          · Freigabe für {preview.firstOrder.validSeconds / 3600} Stunden</dd>
       </dl>
-      <button type="button" disabled={busy} onClick={() => void change("finish")}>Start und erste Echtgeldorder per Passkey freigeben</button>
+      <button type="button" disabled={busy} onClick={() => void change("finish")}>Echtgeldhandel per Passkey starten</button>
       <button type="button" disabled={busy} onClick={() => setPreview(null)}>Abbrechen</button>
     </> : <>
-      <div className="form-grid">
-        <label>Kontrakt für die erste Echtgeldorder
-          <select value={firstSymbol} disabled={busy || !canPrepare} onChange={event => setFirstSymbol(event.target.value)}>
-            <option value="">Kontrakt auswählen</option>
-            {BITGET_LIVE_SYMBOLS.map(symbol => <option key={symbol}>{symbol}</option>)}
-          </select>
-        </label>
-        <label>Geplanter Höchstwert in USDT
-          <input type="text" inputMode="decimal" maxLength={21} value={firstNotional} disabled={busy || !canPrepare}
-            onChange={event => setFirstNotional(event.target.value)} />
-        </label>
-      </div>
-      <button type="button" disabled={busy || unknown || !canPrepare || !firstSymbol || maximum === null || Number(maximum) < 5}
+      <fieldset disabled={busy || unknown || !canPrepare}>
+        <legend>Coins für automatische Einstiege</legend>
+        <div className="form-grid">
+          {BITGET_LIVE_SYMBOLS.map(symbol => <label key={symbol}>
+            <input type="checkbox" checked={selected.includes(symbol)} onChange={event => {
+              const enabled = event.currentTarget.checked;
+              setSelected(current => enabled ? BITGET_LIVE_SYMBOLS.filter(item => item === symbol || current.includes(item))
+                : current.filter(item => item !== symbol));
+            }} /> {symbol}
+          </label>)}
+        </div>
+      </fieldset>
+      <label>Maximal gleichzeitige Baskets
+        <select value={basketLimit} disabled={busy || unknown || !canPrepare}
+          onChange={event => setBasketLimit(Number(event.target.value))}>
+          {[3, 4, 5, 6, 7].map(limit => <option key={limit}>{limit}</option>)}
+        </select>
+      </label>
+      {!selected.length && <p role="status">Wähle mindestens einen Coin.</p>}
+      {(status.state !== "start_confirmed" || changed) && <button type="button"
+        disabled={busy || unknown || !canPrepare || !selected.length}
         onClick={() => void change("prepare")}>
-        Startbedingungen prüfen
-      </button>
+        {status.state === "start_confirmed" ? "Handelsgrenzen ändern" : "Echtgeldhandel starten"}
+      </button>}
       {status.state !== "paused" && <button type="button" disabled={busy || unknown}
         onClick={() => void change("pause")}>Neue Einstiege pausieren</button>}
     </>}

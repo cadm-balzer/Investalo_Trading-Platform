@@ -152,7 +152,7 @@ def create_app(settings: Settings | None = None, *, futures_paper_state_reader=N
                 ).fetchone():
                     return JSONResponse({"status": "unavailable"}, status_code=503)
                 if configuration.bitget_live_start and not connection.execute(
-                    "SELECT 1 FROM platform.schema_migrations WHERE version='030_bitget_live_first_order'"
+                    "SELECT 1 FROM platform.schema_migrations WHERE version='031_bitget_live_continuous'"
                 ).fetchone():
                     return JSONResponse({"status": "unavailable"}, status_code=503)
                 if configuration.invitation_directory and not connection.execute(

@@ -52,6 +52,13 @@ Working Project Folder: /opt/Investalo_Trading-Platform
   Cockpit and API were replaced. HTTPS, private API readiness, retired Paper
   config, and the signed running Demo worker were verified. Real-money
   activation requires its own approval. See docs/project-info.md.
+- 10.12.2026: The continuous Bitget Echtgeld branch adds Demo-style coin
+  and basket limit selection, an explicit Passkey start/pause, repeat H1
+  cycles and one native stop per owned contract. Migration031 marks only
+  newly prepared continuous proofs; pilot proofs keep their narrow scope.
+  The original signed journal prefix still restores. Overlapping native
+  close orders and market fills need one complete wallet/bill proof and
+  an atomic journal event. See docs/bitget-live-trading-core.md.
 - 06.12.2026: User management before FTMO. Admin Settings → Benutzerverwaltung
   uses database-backed Admin/Member platform groups and personal tenant scopes.
   Admins create or revoke one-time invitations and assign groups. The existing

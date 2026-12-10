@@ -86,7 +86,8 @@ class LiveH1Runtime:
             self.first_order = LiveH1FirstOrder(observer=self.observer, reconciliation=reconciliation,
                 read_start=self.read_start, read_first_approval=lambda: self.read_first_approval(outbox.scope),
                 lease=self.entry_lease,
-                send=send_live_market_order, send_stop=send_live_position_stop)
+                send=send_live_market_order, send_stop=send_live_position_stop,
+                read_continuous=self.read_continuous_start)
         self.read_setup()
 
     @staticmethod
@@ -111,6 +112,10 @@ class LiveH1Runtime:
 
     def read_start(self, setup):
         value = self.store.worker_start()
+        return None if value is None else LiveStartReceipt.parse(value, account=self.account, setup=setup)
+
+    def read_continuous_start(self, setup):
+        value = self.store.worker_continuous_start()
         return None if value is None else LiveStartReceipt.parse(value, account=self.account, setup=setup)
 
     def read_first_approval(self, scope):
@@ -156,6 +161,7 @@ class LiveH1Runtime:
             data = {"state": "observation_unavailable"}
         armed = self.first_order is not None and data["state"] in (
             "first_basket_open", "order_reconciliation", "native_stop_active", "native_stop_pending",
+            "running_waiting_h1", "order_settled",
         )
         data.update(schema=STATUS, tenant_id=str(self.owner.tenant_id), account_id=str(self.account),
                     at=clock().isoformat(), execution_enabled=armed)
@@ -221,7 +227,11 @@ def open_order_worker():
 def run_worker(runtime):
     while True:
         runtime.once()
-        time.sleep(20)
+        # Match the existing 30-second H1 admission window while leaving normal
+        # off-hour polling on the smaller server at its existing cadence.
+        now = clock()
+        near_h1 = now.minute == 59 or now.minute == 0 and now.second < 30
+        time.sleep(4 if runtime.first_order is not None and near_h1 else 20)
 
 
 def main():

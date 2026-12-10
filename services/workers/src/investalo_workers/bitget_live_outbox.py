@@ -1,6 +1,6 @@
 """Private crash-safe Echtgeld attempt log. No service, key provider or broker transport."""
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 import hmac
 import os
@@ -10,7 +10,7 @@ from threading import RLock
 from investalo_bitget.futures_live_account import LiveAccountCohort
 from investalo_bitget.futures_live_order import LiveOrderCommand, LiveOrderScope, canonical, digest, observe_order, sign_order
 from investalo_bitget.futures_live_settlement import (
-    LiveMoneyBaseline, LiveMoneyCancellation, LiveSettlement, check_live_scope,
+    LiveMoneyBaseline, LiveMoneyCancellation, LiveMoneySnapshot, LiveSettlement, check_live_scope,
 )
 from investalo_bitget.futures_live_stop import LiveNativeStop
 from investalo_trading.bitget_live_capital import LiveBasketReservation
@@ -21,8 +21,8 @@ from investalo_trading.models import precise
 from .bitget_live_admission import OwnedLiveBasket, assess_live_admission
 
 SCHEMA = "investalo-bitget-live-attempts/1"
-MAX_BYTES = 4 * 1024 * 1024
-MAX_LINE = 8192
+MAX_BYTES = 16 * 1024 * 1024
+MAX_LINE = 65536
 ZERO = Decimal(0)
 
 
@@ -62,10 +62,12 @@ class LiveOrderOutbox:
         self._head, self._sequence, self._commands = "0" * 64, 0, set()
         self._pending, self._unknown = None, False
         self._last_attempt = None
+        self._symbol_attempts = {}
         self._baseline = None
         self._settlements = []
         self._protected = set()
-        self._native_stop = None
+        self._stops = {}
+        self._checkpoint = None
         self._native_orders, self._funding = set(), set()
         self._pid, self._lock = os.getpid(), RLock()
 
@@ -137,6 +139,7 @@ class LiveOrderOutbox:
                     self._baseline.check(command, self._attempted_at)
                 self._pending = command
                 self._last_attempt = command
+                self._symbol_attempts[command.symbol] = command
                 self._commands.add(command.command_id)
             elif event["kind"] == "cancel_unfilled":
                 if (self._pending is None or self._baseline is not None or event.get("command_id") != self._pending.command_id
@@ -161,13 +164,23 @@ class LiveOrderOutbox:
                     raise ValueError("invalid native stop record")
                 stop = LiveNativeStop.from_record(event["stop"])
                 self._check_native_stop(stop)
-                self._native_stop = stop
+                self._stops[stop.command.symbol] = stop
             elif event["kind"] == "native_stop_fill":
                 if set(event) != {"kind", "settlement"}:
                     raise ValueError("invalid native stop fill record")
                 result = LiveSettlement.from_record(event["settlement"])
-                self._check_native_stop_fill(result)
-                self._apply_native_stop_fill(result)
+                stop, = self._stops.values()  # Original single-stop event.
+                self._check_native_stop_fill(stop, result)
+                self._apply_native_stop_fill(stop, result)
+            elif event["kind"] == "settle_batch":
+                pending, stops, checkpoint = self._decode_batch(event)
+                self._apply_batch(pending, stops, checkpoint)
+            elif event["kind"] == "money_checkpoint":
+                if set(event) != {"kind", "snapshot"}:
+                    raise ValueError("invalid live wallet checkpoint")
+                checkpoint = LiveMoneySnapshot.from_record(event["snapshot"])
+                self._check_checkpoint(checkpoint)
+                self._checkpoint = checkpoint
             else:
                 raise ValueError("unknown Echtgeld journal event")
             self._head, self._sequence = row["mac"], self._sequence + 1
@@ -209,6 +222,25 @@ class LiveOrderOutbox:
             self._guard()
             return tuple((command, result) for command, result, _ in self._settlements)
 
+    def latest_attempt(self, symbol):
+        self._guard()
+        return self._symbol_attempts.get(symbol)
+
+    def attempted(self, command_id):
+        self._guard()
+        return command_id in self._commands
+
+    def basket_rows(self, symbol):
+        self._guard()
+        matching = [(command, fill) for command, fill, _ in self._settlements if command.symbol == symbol]
+        return tuple(row for row in matching if row[1].cycle == matching[-1][1].cycle)
+
+    @property
+    def open_symbols(self):
+        self._guard()
+        by_symbol = {command.symbol: fill.remaining_quantity for command, fill, _ in self._settlements}
+        return tuple(symbol for symbol, quantity in by_symbol.items() if quantity)
+
     def _check_protection(self, event):
         if set(event) != {"kind", "symbol", "cycle", "source_sha256"} or self._pending is not None:
             raise ValueError("live protection needs a settled original basket")
@@ -239,7 +271,12 @@ class LiveOrderOutbox:
     def native_stop(self):
         with self._lock:
             self._guard()
-            return self._native_stop
+            return next(iter(self._stops.values()), None)
+
+    @property
+    def native_stops(self):
+        self._guard()
+        return tuple(self._stops.values())
 
     def _check_native_stop(self, stop):
         if type(stop) is not LiveNativeStop or stop.command.scope != self._scope or self._pending is not None:
@@ -247,7 +284,7 @@ class LiveOrderOutbox:
         rows = [(command, fill) for command, fill, _ in self._settlements if command.symbol == stop.command.symbol]
         if not rows or (stop.command.symbol, stop.baseline.cycle) not in self._protected:
             raise ValueError("unprotected live position cannot register a stop")
-        previous, after = self._native_stop, rows[-1][1]
+        previous, after = self._stops.get(stop.command.symbol), rows[-1][1]
         if (stop.command.before_quantity != after.remaining_quantity or stop.baseline.cycle != after.cycle
                 or stop.command.frozen_capital != rows[-1][0].frozen_capital):
             raise ValueError("native stop differs from settled basket")
@@ -272,36 +309,115 @@ class LiveOrderOutbox:
             self._guard()
             self._check_native_stop(stop)
             self._write({"kind": "native_stop", "stop": stop.record()})
-            self._native_stop = stop
+            self._stops[stop.command.symbol] = stop
 
-    def _check_native_stop_fill(self, result):
-        stop = self._native_stop
-        if (stop is None or self._pending is not None or type(result) is not LiveSettlement
+    def _check_native_stop_fill(self, stop, result):
+        if (stop is None or type(result) is not LiveSettlement
                 or result.quantity != stop.command.before_quantity or result.remaining_quantity != ZERO
                 or result.cycle != stop.baseline.cycle):
             raise ValueError("complete original native stop fill required")
         result.check(stop.command, stop.at)
         self._check_financial_identity(result)
 
-    def _apply_native_stop_fill(self, result):
-        stop = self._native_stop
+    def _apply_native_stop_fill(self, stop, result):
         self._settlements.append((stop.command, result, stop.baseline))
         self._native_orders.add(result.native_order_digest)
         self._funding.update(bill for bill, _, _ in result.account_funding)
-        self._native_stop = None
+        del self._stops[stop.command.symbol]
 
     def settle_native_stop(self, *, client, owner, binding, history, before_commit):
         with self._lock:
             self._guard()
-            stop = self._native_stop
+            stop, = self._stops.values()
             result = client.recover_native_stop(owner, binding, stop, history)
             if result is None:
                 return None
-            self._check_native_stop_fill(result)
+            self._check_native_stop_fill(stop, result)
             before_commit()
             self._write({"kind": "native_stop_fill", "settlement": result.record()})
-            self._apply_native_stop_fill(result)
+            self._apply_native_stop_fill(stop, result)
             return result
+
+    def _check_checkpoint(self, snapshot):
+        if (snapshot.scope != self._scope or self._checkpoint is not None
+                and snapshot.last_at < self._checkpoint.last_at):
+            raise ValueError("live wallet checkpoint moved outside the journal scope")
+
+    def checkpoint_money(self, snapshot):
+        """Called after current owned positions and native plans have been checked."""
+        with self._lock:
+            self._guard()
+            self._check_checkpoint(snapshot)
+            if self._pending is not None or any(not stop.confirmed for stop in self._stops.values()):
+                raise ValueError("live wallet cannot advance with an unresolved order")
+            if (self._checkpoint is not None and snapshot.positions == self._checkpoint.positions
+                    and snapshot.cash == self._checkpoint.cash
+                    and snapshot.last_at - self._checkpoint.last_at < timedelta(hours=6)):
+                return
+            self._write({"kind": "money_checkpoint", "snapshot": snapshot.record()})
+            self._checkpoint = snapshot
+
+    def _decode_batch(self, event):
+        if set(event) != {"kind", "pending", "stops", "checkpoint"}:
+            raise ValueError("invalid concurrent live settlement")
+        checkpoint = LiveMoneySnapshot.from_record(event["checkpoint"])
+        self._check_checkpoint(checkpoint)
+        pending = event["pending"]
+        if pending is not None:
+            if set(pending) != {"canceled", "result"} or type(pending["canceled"]) is not bool:
+                raise ValueError("invalid live attempt in concurrent settlement")
+            pending = (LiveMoneyCancellation(**pending["result"]) if pending["canceled"]
+                       else LiveSettlement.from_record(pending["result"]))
+            self._check_settlement(pending)
+        elif self._pending is not None:
+            raise ValueError("concurrent settlement omitted the pending market order")
+        if type(event["stops"]) is not dict:
+            raise ValueError("invalid concurrent live stop settlements")
+        stops = []
+        for symbol, wire in sorted(event["stops"].items()):
+            stop, result = self._stops.get(symbol), LiveSettlement.from_record(wire)
+            self._check_native_stop_fill(stop, result)
+            stops.append((stop, result))
+        results = ([pending] if pending is not None else []) + [result for _, result in stops]
+        order_ids = {result.native_order_digest for result in results}
+        funding = [bill for result in results if type(result) is LiveSettlement for bill, _, _ in result.account_funding]
+        if not results or len(order_ids) != len(results) or len(set(funding)) != len(funding):
+            raise ValueError("concurrent live financial evidence overlaps")
+        return pending, stops, checkpoint
+
+    def _apply_batch(self, pending, stops, checkpoint):
+        if pending is not None:
+            self._apply_settlement(pending)
+        for stop, result in stops:
+            self._apply_native_stop_fill(stop, result)
+        self._checkpoint = checkpoint
+
+    def settle_batch(self, *, client, owner, binding, histories, before_commit):
+        with self._lock:
+            self._guard()
+            pending = ((self._pending, self._baseline, self._attempted_at) if self._pending is not None else None)
+            stops = tuple((self._stops[symbol], history) for symbol, history in histories.items())
+            batch = client.recover_batch(owner, binding, self._scope, pending, stops, self._checkpoint)
+            if batch is None:
+                return False
+            results, checkpoint = batch
+            offset = int(pending is not None)
+            if len(results) != offset + len(stops):
+                raise ValueError("incomplete concurrent live settlement")
+            attempted = None
+            if pending is not None:
+                result = results[0]
+                canceled = type(result) is LiveMoneyCancellation
+                attempted = {"canceled": canceled, "result": vars(result) if canceled else result.record()}
+            event = {"kind": "settle_batch", "pending": attempted,
+                     "stops": {stop.command.symbol: result.record()
+                               for (stop, _), result in zip(stops, results[offset:], strict=True)},
+                     "checkpoint": checkpoint.record()}
+            decoded = self._decode_batch(event)
+            before_commit()
+            self._write(event)
+            self._apply_batch(*decoded)
+            return True
 
     @precise
     def assess_admission(self, cohort, *, binding, now, capital, basket_limit, allow_blank_grant=False, native_stop_id=None):
@@ -346,7 +462,9 @@ class LiveOrderOutbox:
             return assess_live_admission(cohort, binding=binding, now=now, capital=capital, basket_limit=basket_limit,
                                          owned=tuple(basket for basket, _, _ in owned.values()),
                                          unresolved_order=self._pending is not None, allow_blank_grant=allow_blank_grant,
-                                         native_stop_id=native_stop_id)
+                                         native_stop_id=native_stop_id,
+                                         owned_stop_ids={stop.command.symbol: stop.plan_id for stop in self._stops.values()
+                                                         if stop.confirmed})
 
     @precise
     def trade_rows(self, *, offset=0, limit=100):
@@ -361,7 +479,8 @@ class LiveOrderOutbox:
 
     def _check_attempt(self, command):
         if (type(command) is not LiveOrderCommand or command.scope != self._scope
-                or command.command_id in self._commands or self._pending is not None or self._native_stop is not None):
+                or command.command_id in self._commands or self._pending is not None
+                or command.symbol in self._stops or any(not stop.confirmed for stop in self._stops.values())):
             raise ValueError("live order must reconcile original attempt before dispatch")
 
     def dispatch(self, command, *, authorize, lease, transport, clock, money_baseline=None, first_only=False):
@@ -391,6 +510,7 @@ class LiveOrderOutbox:
             self._baseline = money_baseline
             self._pending, self._attempted_at = command, now
             self._last_attempt = command
+            self._symbol_attempts[command.symbol] = command
             self._commands.add(command.command_id)
             if authorize(command) != approval:
                 raise ValueError("live authorization changed after attempt was recorded")

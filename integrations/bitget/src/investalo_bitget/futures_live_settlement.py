@@ -319,6 +319,14 @@ def reconcile_live_money(command, baseline, observation, execution, after, pages
             or now - after.first_at >= MAX_AGE or now < after.last_at
             or (before.crossed_margin, before.locked) != (after.crossed_margin, after.locked)):
         raise ValueError("live account snapshot does not follow the original order")
+    bills, hashes = live_bill_evidence(pages, before, after, now=now)
+    return _settle_live_evidence(command, baseline, observation, execution, after, bills, hashes,
+                                 attempted_at=attempted_at, native_stop=native_stop)
+
+
+def live_bill_evidence(pages, before, after, *, now):
+    if not 1 <= len(pages) <= MAX_BILL_PAGES:
+        raise ValueError("live account bills are incomplete")
     cursor, bills, seen, hashes, last_at = None, [], set(), [], after.last_at
     for index, response in enumerate(pages):
         if index and cursor is None:
@@ -334,6 +342,12 @@ def reconcile_live_money(command, baseline, observation, execution, after, pages
     if cursor is not None:
         raise ValueError("live account bills are incomplete")
 
+    return tuple(bills), tuple(hashes)
+
+
+def _settle_live_evidence(command, baseline, observation, execution, after, bills, hashes, *,
+                          attempted_at, native_stop):
+    before = baseline.snapshot
     command_digest = digest(command.record())
     scope = vars(command.scope)
     native_digest = digest(("bitget-live-native-order/1", scope, observation.native_id))

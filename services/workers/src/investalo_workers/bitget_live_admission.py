@@ -38,12 +38,13 @@ class LiveAdmission:
     blockers: tuple[str, ...]
     new_basket_capital: Decimal | None
     expires_at: datetime
+    other_free_margin_reserved: Decimal = ZERO
 
 
 @precise
 def assess_live_admission(
     cohort: LiveAccountCohort, *, binding, now, capital, basket_limit,
-    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool, allow_blank_grant=False, native_stop_id=None,
+    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool, allow_blank_grant=False, native_stop_id=None, owned_stop_ids=None,
 ) -> LiveAdmission:
     """Reserve whole budgets and exclude manual exposure by contract.
 
@@ -62,10 +63,15 @@ def assess_live_admission(
     native = {}
     for position in cohort.positions:
         native.setdefault(position.symbol, []).append(position)
-    pending = {order.symbol for order in cohort.pending if not (
-        native_stop_id is not None and cohort.contract.symbol in expected and order.symbol == cohort.contract.symbol
-        and order.family == "profit_loss" and order.native_id == native_stop_id)}
+    stop_ids = dict(owned_stop_ids or {})
+    if native_stop_id is not None and cohort.contract.symbol in expected:
+        stop_ids[cohort.contract.symbol] = native_stop_id
+    pending = {order.symbol for order in cohort.pending
+               if order.family != "profit_loss" or stop_ids.get(order.symbol) != order.native_id}
     blockers = []
+    confirmed_plans = {(order.symbol, order.native_id) for order in cohort.pending if order.family == "profit_loss"}
+    if owned_stop_ids and not owned_stop_ids.items() <= confirmed_plans:
+        blockers.append("native_stop_reconciliation")
     if unresolved_order:
         blockers.append("order_reconciliation")
     for name, basket in expected.items():
@@ -93,7 +99,9 @@ def assess_live_admission(
     if symbol in expected:
         # Existing cycles keep the same terms. Lowering the opening budget
         # cannot change their obligations or force a close.
-        return LiveAdmission((), None, cohort.expires_at)
+        reserved = sum((basket.reservation.still_needed_from_free_margin
+                        for candidate, basket in expected.items() if candidate != symbol), ZERO)
+        return LiveAdmission((), None, cohort.expires_at, reserved)
     if capital is None:
         return LiveAdmission(("capital_unset",), None, cohort.expires_at)
     budget = live_wallet_budget(wallet, capital=capital, basket_limit=basket_limit,
