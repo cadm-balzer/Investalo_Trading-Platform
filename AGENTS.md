@@ -6,6 +6,14 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 10.12.2026: The pilot requested direct Bitget Futures Read-Write key
+  setup. Migration 026 binds the new encrypted key mode to the existing
+  pilot account and the exact passkey-locked mutation. The same key verifies
+  Classic identity, IP and USDT-M Wallet via GET. Existing Read-only
+  credentials can be upgraded with a new approval and the same UID/parent.
+  Key setup and order activation retain separate authority. See
+  docs/bitget-live-futures-key.md.
+
 - 09.12.2026: Bitget Echtgeld precedes FTMO. The pilot read-only connector
   verifies Classic UID, IP whitelist and USDT-M wallet before existing
   Passkey/AEAD storage. Migration 025 stores user/account capital for future

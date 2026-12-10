@@ -1,7 +1,7 @@
 /** Ephemeral page controller; private bodies never enter public snapshots. */
 import { READ_ONLY_PERMISSIONS_MESSAGE, ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import type { CredentialAction } from "./credential-action-contracts.ts";
-import { buildBrowserCredentialBody, parseBrowserCredentialTriple, type CredentialTriple } from "./credential-browser-body.ts";
+import { buildBrowserCredentialBody, LIVE_FUTURES_KEY_MODE, parseBrowserCredentialTriple, type CredentialTriple } from "./credential-browser-body.ts";
 import {
   parseBrowserCredentialStart, parseBrowserCredentialGrant, parseBrowserCredentialResult,
   type BrowserCredentialStart, type BrowserCredentialGrant, type BrowserCredentialResult,
@@ -14,7 +14,7 @@ export type CredentialBrowserSnapshot = Readonly<{
   preview: ProofPreview | null; result: BrowserCredentialResult | null;
 }>;
 export type CredentialBrowserPorts = Readonly<{
-  rpId: string; now(): number;
+  rpId: string; now(): number; keyMode?: typeof LIVE_FUTURES_KEY_MODE;
   post(phase: "start" | "finish" | "execute", body: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
   authenticate(options: PublicKeyCredentialRequestOptions, signal: AbortSignal): Promise<unknown>;
 }>;
@@ -69,7 +69,7 @@ export class CredentialBrowserController {
         ...(frozen === undefined ? {} : { credentials: frozen }) }, signal);
       if (!this.#live(generation)) return;
       const start = parseBrowserCredentialStart(result, accountId, action, this.#ports.rpId, this.#ports.now());
-      this.#body = buildBrowserCredentialBody(start.preview.target, frozen);
+      this.#body = buildBrowserCredentialBody(start.preview.target, frozen, this.#ports.keyMode);
       frozen = undefined;
       this.#start = start;
       this.#publish({ phase: "prepared", busy: false, message: "", preview: start.preview, result: null });

@@ -19,7 +19,7 @@ from .client import CONTEXT_SQL, ROLE_SQL, _row
 from .development_runtime import _checked_file, _invalid_constant, _object, _read
 from .models import StoreContext
 from .passkey_onboarding import PasskeyBitgetOnboarding
-from .passkey_request_assertion import PasskeyRequestVerifier
+from .passkey_request_assertion import LIVE_FUTURES_KEY_MODE, PasskeyRequestVerifier
 from .private_asgi import create_private_asgi_server
 from .private_http import CredentialHTTPApplication
 
@@ -57,6 +57,7 @@ def create_application():
     config = _configuration(raw)
     tenant, user, account = config["tenant_id"], config["user_id"], config["account_id"]
     egress_ip = address(config["egress_ip"])
+    key_mode = LIVE_FUTURES_KEY_MODE if os.getenv("BITGET_LIVE_FUTURES_KEY_SETUP") == "1" else None
     context = StoreContext(tenant_id=tenant, user_id=user, expected_login_role=LOGIN)
 
     def pinned(name, fingerprint=None, exact=None):
@@ -90,13 +91,17 @@ def create_application():
         cursor.execute(CONTEXT_SQL)
         if _row(cursor, 2) != (tenant, user):
             raise ValueError()
+        if key_mode is not None:
+            cursor.execute("SELECT platform.bitget_live_key_account(%s)", (account,))
+            if _row(cursor, 1) != (True,):
+                raise ValueError()
 
     def material():
         guard()
         signing = pinned("signing-key", config["signing_sha256"], 32)
         key = pinned("kek", config["kek_sha256"], 32)
         verifier = PasskeyRequestVerifier(key=signing, oidc_issuer=config["oidc_issuer"],
-                                         origin=config["origin"], clock=lambda: int(time.time()))
+                                         origin=config["origin"], clock=lambda: int(time.time()), key_mode=key_mode)
         return verifier, KEKRing(((KEY_VERSION, key),), active_version=KEY_VERSION)
 
     material()
@@ -107,7 +112,7 @@ def create_application():
         onboarding = PasskeyBitgetOnboarding(
             context, keyring, connect=connect, verifier=verifier, request_context=request_context,
             transport=transport, expected_egress_ip=egress_ip,
-            platform_account_id=account, require_usdt_futures=True,
+            platform_account_id=account, require_usdt_futures=True, key_mode=key_mode,
         )
         return onboarding.apply(action, token=token, body=body)
 

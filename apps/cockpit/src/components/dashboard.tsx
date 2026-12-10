@@ -259,7 +259,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
         </section>}
         <section className="panel">
           <div className="section-heading"><h2>Bitget Echtgeldhandel</h2><span className="badge neutral">
-            {live?.metadata.connection?.status === "active" ? "LESEZUGANG HINTERLEGT" : "EINRICHTUNG"}
+            {live?.metadata.connection?.status === "active" ? "SCHLÜSSEL HINTERLEGT" : "EINRICHTUNG"}
           </span></div>
           {live ? <p className="panel-intro">Cockpit-Handelskapital für neue Baskets {live.capital.capital_usdt === null
             ? "noch offen" : `${formatLiveCapital(live.capital.capital_usdt)} USDT`}.</p>

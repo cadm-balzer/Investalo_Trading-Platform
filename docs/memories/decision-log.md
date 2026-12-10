@@ -1,5 +1,12 @@
 # Entscheidungsprotokoll
 
+## Ein Schlüssel für Bitget Echtgeld · 10.12.2026
+
+Der Nutzer wünscht die direkte Einrichtung des Futures-Read-Write-Schlüssels.
+Die Kontoabnahme verwendet denselben Schlüssel über GET. Passkey-Freigabe
+zum Speichern und Freigabe zur Orderausführung bleiben getrennt.
+[Einrichtung](../bitget-live-futures-key.md).
+
 ## Bitget-Echtgeldkapital pro Nutzer · 09.12.2026
 
 Der Nutzer setzt in USDT ein eigenes Cockpit-Limit für neue CBT-Baskets.

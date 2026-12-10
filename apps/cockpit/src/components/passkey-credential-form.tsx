@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   allowedCredentialActions, type CredentialAction, type CredentialActionMetadata,
 } from "@/lib/credential-action-contracts";
-import { parseBrowserCredentialTriple, type CredentialTriple } from "@/lib/credential-browser-body";
+import { parseBrowserCredentialTriple, LIVE_FUTURES_KEY_MODE, type CredentialTriple } from "@/lib/credential-browser-body";
 import {
   CredentialBrowserController, type CredentialBrowserSnapshot,
 } from "@/lib/credential-browser-controller";
@@ -15,22 +15,22 @@ import { credentialActionLabels } from "./credential-action-form";
 const empty: CredentialBrowserSnapshot = {
   phase: "input", busy: false, message: "", preview: null, result: null,
 };
-export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/settings/crypto/connect" }: {
-  csrf: string; accounts: CredentialActionMetadata[]; reloadHref?: string;
+export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/settings/crypto/connect", keyMode }: {
+  csrf: string; accounts: CredentialActionMetadata[]; reloadHref?: string; keyMode?: typeof LIVE_FUTURES_KEY_MODE;
 }) {
   const [accountId, setAccountId] = useState(""), [action, setAction] = useState<CredentialAction | "">("");
   const [state, setState] = useState(empty), [acknowledged, setAcknowledged] = useState(false);
   const [boundIdentity, setBoundIdentity] = useState("");
   const apiKey = useRef<HTMLInputElement>(null), secret = useRef<HTMLInputElement>(null);
   const passphrase = useRef<HTMLInputElement>(null), controller = useRef<CredentialBrowserController | null>(null);
-  const identity = JSON.stringify([csrf, accounts]);
+  const identity = JSON.stringify([csrf, accounts, keyMode]);
   const clearInputs = () => {
     for (const input of [apiKey.current, secret.current, passphrase.current]) if (input) input.value = "";
   };
   useEffect(() => {
     clearInputs(); setAccountId(""); setAction(""); setAcknowledged(false); setState(empty);
     const current = new CredentialBrowserController({
-      rpId: window.location.hostname, now: () => Math.floor(Date.now() / 1000),
+      rpId: window.location.hostname, keyMode, now: () => Math.floor(Date.now() / 1000),
       async post(phase, body, signal) {
         if (!window.isSecureContext) throw new Error();
         const response = await fetch(`/api/credentials/passkey/${phase}`, {
@@ -82,7 +82,7 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
       if (controller.current === current) controller.current = null;
     };
     // Only safe prop snapshots are included; no private data enters effect state.
-  }, [csrf, identity]);
+  }, [csrf, identity, keyMode]);
   useEffect(() => { setAcknowledged(false); clearInputs(); }, [state.phase]);
   const chosen = accounts.find(account => account.account.id === accountId);
   const actions = chosen ? allowedCredentialActions(chosen) : [];

@@ -10,7 +10,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from investalo_bitget import AccountBinding, Credentials, OwnerContext, parse
 from investalo_bitget.futures_live_order import LiveOrderReadCredential, LiveOrderScope, LiveTradingCredential, canonical
-from investalo_bitget.models import READ_AUTHORITIES, ProductType, address, uid
+from investalo_bitget.futures_live_identity import futures_trading_identity, futures_trading_permissions
+from investalo_bitget.models import ProductType, address
 from investalo_bitget.signing import FUTURES_PATH, INFO_PATH, SignedReadRequest
 from investalo_credentials import Envelope, KEKRing, SecretPayload
 from investalo_credentials.core import KEY_BYTES, NONCE_BYTES
@@ -19,21 +20,9 @@ from .bitget_payload import decode_credentials, encode_credentials
 from .models import OpenedCredential
 
 SCHEMA = "bitget-classic-live-trading-secret/1"
-FUTURES_WRITE = frozenset(("coow", "cpow"))
-ALLOWED = FUTURES_WRITE | READ_AUTHORITIES
-
-
 class LiveTradingSecretRejected(ValueError):
     def __init__(self):
         super().__init__("live_trading_secret_rejected")
-
-
-def _permissions(value):
-    if (type(value) not in (list, tuple) or not 2 <= len(value) <= len(ALLOWED)
-            or any(type(item) is not str or item not in ALLOWED for item in value)
-            or len(set(value)) != len(value) or not FUTURES_WRITE.issubset(value)):
-        raise LiveTradingSecretRejected()
-    return tuple(sorted(value))
 
 
 @dataclass(frozen=True, repr=False)
@@ -54,7 +43,7 @@ class LiveTradingSpec:
                 or any(type(revision) is not int or not 1 <= revision <= 10**15
                        for revision in (self.readonly_revision, self.trading_revision))
                 or address(self.egress_ip) != self.egress_ip
-                or _permissions(self.permissions) != self.permissions
+                or futures_trading_permissions(self.permissions) != self.permissions
                 or any(type(value) is not str or len(value) != 64
                        or any(character not in "0123456789abcdef" for character in value)
                        for value in (self.proof_sha256, self.api_key_sha256))):
@@ -100,20 +89,16 @@ def live_order_read_lease(*, scope, active_readonly, expires_at):
         raise LiveTradingSecretRejected() from None
 
 
-def verify_live_trading_key(
-    *, scope, active_readonly, credentials, egress_ip, transport, trading_revision, clock,
-):
-    """Verify actual same-account access and restricted Futures permission via GET."""
+def probe_live_trading_key(*, credentials, owner, egress_ip, transport, clock, expected=None):
+    """Confirm the trade key with GET-only access to its identity and USDT-M wallet."""
     try:
-        read, readonly_key = _readonly(scope, active_readonly)
-        if type(credentials) is not Credentials or hmac.compare_digest(credentials._api_key, readonly_key._api_key):
+        if type(credentials) is not Credentials or type(owner) is not OwnerContext:
             raise ValueError()
-        owner = OwnerContext(read.tenant_id, read.user_id)
-        binding = AccountBinding(owner, read.broker_uid, read.parent_uid, expected_egress_ip=egress_ip)
+        egress_ip = address(egress_ip)
         start = clock()
         epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-        timestamps = []
-        for path, params in ((INFO_PATH, ()), (FUTURES_PATH, (("productType", "USDT-FUTURES"),))):
+
+        def get(path, params):
             now = clock()
             if not timedelta(0) <= now - start < timedelta(seconds=5):
                 raise ValueError()
@@ -121,25 +106,41 @@ def verify_live_trading_key(
             raw, at = parse.envelope(reply)
             if not start - timedelta(seconds=1) <= at <= clock() + timedelta(seconds=1):
                 raise ValueError()
-            timestamps.append((at, hashlib.sha256(reply.body).hexdigest()))
-            if path == INFO_PATH:
-                if (type(raw) is not dict or {"permType", "permissions", "uid", "accountMode", "accountType"} & raw.keys()
-                        or uid(raw.get("userId")) != binding.expected_uid
-                        or type(raw.get("ips")) is not str or address(raw["ips"]) != binding.expected_egress_ip):
-                    raise ValueError()
-                parent = None if raw.get("parentId") is None else uid(raw["parentId"], parent=True)
-                if parent != binding.expected_parent_id:
-                    raise ValueError()
-                permissions = _permissions(raw.get("authorities"))
-            else:
-                wallet, _ = parse.futures_accounts(reply, ProductType.USDT)
-                if len(wallet) != 1 or wallet[0].account_equity is None or wallet[0].available is None:
-                    raise ValueError()
-        if not timedelta(0) <= clock() - min(start, *(row[0] for row in timestamps)) < timedelta(seconds=5):
+            return reply, raw, at
+
+        info, _, at = get(INFO_PATH, ())
+        identity = futures_trading_identity(info)
+        if identity.ip_whitelist != (egress_ip,):
             raise ValueError()
-        proof = hashlib.sha256(canonical(tuple(row[1] for row in timestamps))).hexdigest()
+        if expected is not None:
+            expected.validate(owner, identity, require_ip=True)
+        wallet, _, wallet_at = get(FUTURES_PATH, (("productType", "USDT-FUTURES"),))
+        accounts, _ = parse.futures_accounts(wallet, ProductType.USDT)
+        if len(accounts) != 1 or accounts[0].account_equity is None or accounts[0].available is None:
+            raise ValueError()
+        if not timedelta(0) <= clock() - min(start, at, wallet_at) < timedelta(seconds=5):
+            raise ValueError()
+        proof = hashlib.sha256(canonical((hashlib.sha256(info.body).hexdigest(),
+                                          hashlib.sha256(wallet.body).hexdigest()))).hexdigest()
+        return identity, proof
+    except Exception:
+        raise LiveTradingSecretRejected() from None
+
+
+def verify_live_trading_key(
+    *, scope, active_readonly, credentials, egress_ip, transport, trading_revision, clock,
+):
+    """Verify a separate key against an existing read account when one was provisioned."""
+    try:
+        read, readonly_key = _readonly(scope, active_readonly)
+        if type(credentials) is not Credentials or hmac.compare_digest(credentials._api_key, readonly_key._api_key):
+            raise ValueError()
+        owner = OwnerContext(read.tenant_id, read.user_id)
+        binding = AccountBinding(owner, read.broker_uid, read.parent_uid, expected_egress_ip=egress_ip)
+        identity, proof = probe_live_trading_key(credentials=credentials, owner=owner, egress_ip=egress_ip,
+                                                transport=transport, clock=clock, expected=binding)
         return LiveTradingSpec(scope, str(read.connection_id), read.credential_revision, trading_revision,
-                               binding.expected_egress_ip, permissions, proof, _key_id(credentials))
+                               binding.expected_egress_ip, identity.authorities, proof, _key_id(credentials))
     except Exception:
         raise LiveTradingSecretRejected() from None
 

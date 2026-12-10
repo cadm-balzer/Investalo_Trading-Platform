@@ -34,16 +34,18 @@ class OnboardingResult(_PrivateImmutable):
         }
 
 
-def _request(action, raw):
+def _request(action, raw, *, key_mode=None):
     try:
         body = json.loads(raw.decode("utf-8"), object_pairs_hook=_object,
                           parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
         fields = {"platform_account_id", "connection_id"}
+        if key_mode is not None:
+            fields.add("key_mode")
         if action in ("replace", "revoke"):
             fields |= {"expected_revision", "expected_storage"}
         if action != "revoke":
             fields.add("credentials")
-        if type(body) is not dict or set(body) != fields:
+        if type(body) is not dict or set(body) != fields or body.get("key_mode") != key_mode:
             raise ValueError()
         account, connection = _uuid(body["platform_account_id"]), _uuid(body["connection_id"])
         revision, storage = body.get("expected_revision"), body.get("expected_storage")
