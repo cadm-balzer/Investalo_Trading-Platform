@@ -48,6 +48,11 @@ Die Ausführung muss deshalb fremde Positionen und offene Orders beim Einstieg
 erkennen sowie bei Abweichungen in einem laufenden Basket anhalten. Die
 erste Echtgeldorder erfordert die Freigabe aus dem [Live-Gate](roadmap.md#gate-vor-live).
 
+## Direkte Einrichtung des Futures-Schlüssels
+
+Die Folgeversion ermöglicht die Kontoabnahme mit dem persönlichen
+Futures-Read-Write-Key. [Anleitung und Betriebsstand](bitget-live-futures-key.md).
+
 ## Produktionsstand
 
 PR 146 ist seit 09.12.2026, 20:04 Uhr MEZ ausgerollt.

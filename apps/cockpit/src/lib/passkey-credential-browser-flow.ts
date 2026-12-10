@@ -8,7 +8,7 @@ import {
   canonicalUuid, credentialAction, credentialInteger, type CredentialAction,
 } from "./credential-action-contracts.ts";
 import {
-  buildBrowserCredentialBody, parseBrowserCredentialTriple, type CredentialTriple,
+  buildBrowserCredentialBody, LIVE_FUTURES_KEY_MODE, parseBrowserCredentialTriple, type CredentialTriple,
 } from "./credential-browser-body.ts";
 import {
   actionProofBinding, proofSession, type ProofSession,
@@ -27,6 +27,7 @@ export type PasskeyCredentialBrowserOptions = Readonly<{
   randomToken(): string;
   /** Mandatory trusted policy; flags alone never permit arbitrary key intake. */
   acceptCredentials(action: CredentialAction, triple: CredentialTriple | undefined): boolean;
+  keyMode?: typeof LIVE_FUTURES_KEY_MODE;
   capacity?: number;
   perSession?: number;
 }>;
@@ -86,14 +87,15 @@ export function createPasskeyCredentialBrowserFlow(
   if (!options || typeof options !== "object" || Array.isArray(options)) throw fail();
   try {
     exactObject(options, ["portsFor", "now", "randomToken", "acceptCredentials",
+      ...(Object.hasOwn(options, "keyMode") ? ["keyMode"] : []),
       ...(Object.hasOwn(options, "capacity") ? ["capacity"] : []),
       ...(Object.hasOwn(options, "perSession") ? ["perSession"] : [])]);
   } catch { throw fail(); }
-  const { portsFor, now: clock, randomToken, acceptCredentials,
+  const { portsFor, now: clock, randomToken, acceptCredentials, keyMode,
     capacity: providedCapacity, perSession: providedPerSession } = options;
   const capacity = providedCapacity ?? 32, perSession = providedPerSession ?? Math.min(2, capacity);
   if (typeof portsFor !== "function" || typeof clock !== "function" ||
-    typeof randomToken !== "function" || typeof acceptCredentials !== "function" ||
+    typeof randomToken !== "function" || typeof acceptCredentials !== "function" || keyMode !== undefined && keyMode !== LIVE_FUTURES_KEY_MODE ||
     !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 128 ||
     !Number.isSafeInteger(perSession) || perSession < 1 || perSession > 8 ||
     perSession > capacity) throw fail();
@@ -166,7 +168,7 @@ export function createPasskeyCredentialBrowserFlow(
           if (reserved.expiresAt <= now()) throw fail();
         });
         const prepared = await beginPasskeyCredentialFlow(ports, expected, accountId, action,
-          target => buildBrowserCredentialBody(target, triple));
+          target => buildBrowserCredentialBody(target, triple, keyMode));
         lease.expiresAt = Math.min(lease.expiresAt, prepared.preview.expiresAt);
         const token = fresh();
         store(token, Object.freeze({ lease, ports, phase: "prepared", value: prepared }));

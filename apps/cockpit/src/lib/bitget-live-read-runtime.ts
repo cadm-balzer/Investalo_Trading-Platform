@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { isIP } from "node:net";
 import type { Session } from "./auth.ts";
+import { LIVE_FUTURES_KEY_MODE } from "./credential-browser-body.ts";
 import { getConfig } from "./config.ts";
 import { canonicalUuid } from "./credential-action-contracts.ts";
 import { actionProofBinding } from "./passkey-action-proof-state.ts";
@@ -48,7 +49,12 @@ async function privateFile(name: string, max: number, fingerprint?: unknown): Pr
   } finally { await parent.close(); }
 }
 
+export function liveFuturesKeySetupEnabled() {
+  return process.env.COCKPIT_BITGET_LIVE_READ === "1" && process.env.COCKPIT_BITGET_LIVE_FUTURES_KEY_SETUP === "1";
+}
+
 async function loadRuntime() {
+  const keyMode = liveFuturesKeySetupEnabled() ? LIVE_FUTURES_KEY_MODE : undefined;
   const [config, raw] = await Promise.all([getConfig(), privateFile("config", 4096)]);
   const manifest = exactObject(parseEnrollmentJson(raw.toString("utf8")), [
     "schema", "tenant_id", "user_id", "account_id", "egress_ip", "signing_sha256",
@@ -80,7 +86,7 @@ async function loadRuntime() {
   await tls();
 
   const flow = createPasskeyCredentialBrowserFlow({
-    now, randomToken,
+    now, randomToken, keyMode,
     acceptCredentials: (action, triple) => action === "revoke" ? triple === undefined : triple !== undefined,
     portsFor(bound) {
       if (!matches(bound.session) || bound.origin !== config.origin) throw reject();
@@ -116,7 +122,7 @@ async function loadRuntime() {
   });
 
   function matches(session: Session) { return session.tenantId === tenantId && session.issuer === config.issuer; }
-  return { accountId, userId, egressIp, matches, flow, check };
+  return { accountId, userId, egressIp, matches, flow, check, keyMode };
 }
 
 const runtimeKey = Symbol.for("investalo.bitget-live-read.browser-runtime/1");

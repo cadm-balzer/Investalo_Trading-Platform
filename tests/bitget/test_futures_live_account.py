@@ -7,7 +7,7 @@ import unittest
 from uuid import UUID
 
 from investalo_bitget import AccountBinding, BitgetRejected, Credentials, OwnerContext
-from investalo_bitget.futures_live_account import ClassicLiveAccountClient, MAX_AGE
+from investalo_bitget.futures_live_account import ClassicLiveAccountClient, LiveTradingKeyAccountClient, MAX_AGE
 from investalo_bitget.futures_live_targets import CONFIG, ORDERS, PLANS, POSITIONS
 from investalo_bitget.signing import FUTURES_PATH, INFO_PATH
 from investalo_bitget.transport import ReadResponse
@@ -70,14 +70,24 @@ class Broker:
         assert signed.method == "GET"
         assert "paptrading" not in signed.headers
 
-    def capture(self):
-        client = ClassicLiveAccountClient(Credentials("fixture-key", "fixture-secret", "fixture-pass"),
+    def capture(self, client_type=ClassicLiveAccountClient):
+        client = client_type(Credentials("fixture-key", "fixture-secret", "fixture-pass"),
                                          OWNER, transport=self.transport,
                                          now=lambda: self.clock, wait=self.wait)
         return client.capture(OWNER, BINDING, contract=SYMBOL)
 
 
 class LiveAccountTests(unittest.TestCase):
+    def test_live_account_checks_can_use_the_trading_key_with_get_only(self):
+        broker = Broker()
+        broker.identity["authorities"] = ["cpow", "coow", "stor"]
+        cohort = broker.capture(LiveTradingKeyAccountClient)
+        self.assertEqual(cohort.wallet.available, D("10000"))
+        self.assertEqual(len(broker.requests), 9)
+        broker.identity["authorities"].append("wtow")
+        with self.assertRaises(BitgetRejected):
+            broker.capture(LiveTradingKeyAccountClient)
+
     def test_other_contracts_can_be_used_personally_and_restrict_free_margin(self):
         broker = Broker()
         broker.positions = [position("LINKUSDT", "30", "short")]

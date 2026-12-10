@@ -91,7 +91,7 @@ class AADBinding(_PrivateImmutable):
             _uid(parent_uid, parent=True)
         if (type(credential_revision) is not int or not 1 <= credential_revision <= 2**63 - 1
                 or broker != "bitget" or account_family != "classic_v2"
-                or connection_mode != "real_read_only"):
+                or connection_mode not in ("real_read_only", "real_futures_trading")):
             raise EnvelopeRejected(ErrorCode.INVALID_BINDING)
         for name, value in (
             ("tenant_id", tenant_id), ("user_id", user_id),

@@ -1,3 +1,4 @@
+import { LIVE_FUTURES_KEY_MODE } from "./credential-browser-body.ts";
 /**
  * Trusted-server contract. Durable purpose authority comes from008; injected
  * private orchestration supplies the receipt without exposing a browser route.
@@ -100,7 +101,12 @@ function privateBody(wire: string, target: ActionTarget): Uint8Array {
   const fields = ["platform_account_id", "connection_id"];
   if (target.action !== "register") fields.push("expected_revision", "expected_storage");
   if (target.action !== "revoke") fields.push("credentials");
-  const item = exactObject(parseEnrollmentJson(wire), fields);
+  const parsed = parseEnrollmentJson(wire);
+  if (parsed && typeof parsed === "object" && Object.hasOwn(parsed, "key_mode")) {
+    fields.push("key_mode");
+  }
+  const item = exactObject(parsed, fields);
+  if (fields.includes("key_mode") && item.key_mode !== LIVE_FUTURES_KEY_MODE) throw failure();
   integerWire(wire);
   if (item.platform_account_id !== target.platform_account_id || item.connection_id !== target.connection_id ||
     (target.action !== "register" && (item.expected_revision !== target.expected_revision ||

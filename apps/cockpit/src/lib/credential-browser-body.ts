@@ -18,12 +18,17 @@ export function parseBrowserCredentialTriple(value: unknown): CredentialTriple {
   return Object.freeze({ api_key: text(item.api_key, 256), secret: text(item.secret, 1024),
     passphrase: text(item.passphrase, 256) });
 }
-export function buildBrowserCredentialBody(target: ActionTarget, triple?: CredentialTriple): string {
+export const LIVE_FUTURES_KEY_MODE = "real_futures_trading";
+
+export function buildBrowserCredentialBody(target: ActionTarget, triple?: CredentialTriple,
+  keyMode?: typeof LIVE_FUTURES_KEY_MODE): string {
   const current = parseActionTarget(target);
+  if (keyMode !== undefined && keyMode !== LIVE_FUTURES_KEY_MODE) throw rejected();
   if (current.action === "revoke" && triple !== undefined) throw rejected();
   const credentials = current.action === "revoke" ? undefined : parseBrowserCredentialTriple(triple);
   const body = JSON.stringify({
     platform_account_id: current.platform_account_id, connection_id: current.connection_id,
+    ...(keyMode === undefined ? {} : { key_mode: keyMode }),
     ...(current.action === "register" ? {} : {
       expected_revision: current.expected_revision, expected_storage: current.expected_storage,
     }),

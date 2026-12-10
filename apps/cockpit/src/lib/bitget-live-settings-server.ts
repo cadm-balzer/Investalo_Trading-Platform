@@ -16,7 +16,7 @@ async function assigned(session: Session) {
   const actor = await getPasskeyContext(session);
   if (actor.user_id !== installed.userId) return null;
   const hasPasskey = actor.credential?.status === "active" && actor.credential.enrollment_epoch === session.authEpoch;
-  return { accountId: installed.accountId, egressIp: installed.egressIp, hasPasskey };
+  return { accountId: installed.accountId, egressIp: installed.egressIp, hasPasskey, keyMode: installed.keyMode };
 }
 
 const pathFor = (id: string) => `/v1/bitget-live/settings/${id}`;

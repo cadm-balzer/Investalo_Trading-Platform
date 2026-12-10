@@ -8,6 +8,7 @@ import time
 
 from . import parse
 from .client import ClassicReadClient
+from .futures_live_identity import futures_trading_identity
 from .futures_live_targets import (ORDER_STATUSES, PLAN_TYPES, POSITIONS, PRODUCT, config_target,
                                    order_id, pending_target, symbol)
 from .models import AccountBinding, BitgetRejected, ErrorCode, FuturesAccount, ProductType
@@ -190,3 +191,9 @@ class ClassicLiveAccountClient(ClassicReadClient):
         if not started <= observed < expires:
             _reject()
         return LiveAccountCohort(binding, accounts[0], positions, positions_at, tuple(orders), mode, observed, expires, tuple(hashes))
+
+
+class LiveTradingKeyAccountClient(ClassicLiveAccountClient):
+    """Reads the same live account through a previously verified Futures trading key."""
+
+    _parse_identity = staticmethod(futures_trading_identity)

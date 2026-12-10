@@ -77,6 +77,8 @@ class ClassicReadClient:
             binding.validate(context, info, require_ip=self._require_ip_gate)
         return info
 
+    _parse_identity = staticmethod(parse.identity)
+
     def _identity(self, context: OwnerContext, *, expected_ip: str | None, require_ip: bool):
         with self._lock:
             current = self._monotonic()
@@ -84,7 +86,7 @@ class ClassicReadClient:
                     or self._last_info_started is not None and current - self._last_info_started < 1):
                 raise BitgetRejected(ErrorCode.LOCAL_RATE_LIMIT)
             self._last_info_started = current
-            info = parse.identity(self._get(INFO_PATH))
+            info = self._parse_identity(self._get(INFO_PATH))
         if require_ip and (expected_ip is None or not info.ip_whitelist):
             raise BitgetRejected(ErrorCode.IP_GATE_REQUIRED)
         if expected_ip is not None and (not info.ip_whitelist or expected_ip not in info.ip_whitelist):

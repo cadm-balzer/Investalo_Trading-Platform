@@ -6,7 +6,7 @@ import { isoCBOR } from "@simplewebauthn/server/helpers";
 import {
   createPasskeyCredentialBrowserFlow, type PasskeyCredentialBrowserOptions,
 } from "../src/lib/passkey-credential-browser-flow.ts";
-import { buildBrowserCredentialBody } from "../src/lib/credential-browser-body.ts";
+import { buildBrowserCredentialBody, LIVE_FUTURES_KEY_MODE } from "../src/lib/credential-browser-body.ts";
 import { actionProofBinding, type ActionProofAttempt, type ActionProofGrant,
   type ProofSession } from "../src/lib/passkey-action-proof-state.ts";
 import type { CredentialAction, CredentialActionMetadata } from "../src/lib/credential-action-contracts.ts";
@@ -115,7 +115,7 @@ function fixture(action: CredentialAction = "register",
     execute: async (_signed, body) => {
       state.events.push("execute"); state.executed++;
       assert.equal(body, buildBrowserCredentialBody(state.grant!.target,
-        action === "revoke" ? undefined : TRIPLE));
+        action === "revoke" ? undefined : TRIPLE, options.keyMode));
       const target = state.grant!.target;
       const result: SafeOnboardingResult = { connection_id: CONNECTION,
         credential_revision: target.action === "register" ? 1 :
@@ -148,7 +148,7 @@ function fixture(action: CredentialAction = "register",
   async function proved() {
     const prepared = await start();
     const granted = await flow.finish(state.bound, prepared.flow_token, assertion(prepared.options.challenge));
-    const body = buildBrowserCredentialBody(prepared.preview.target, action === "revoke" ? undefined : TRIPLE);
+    const body = buildBrowserCredentialBody(prepared.preview.target, action === "revoke" ? undefined : TRIPLE, options.keyMode);
     return { prepared, granted, body };
   }
   return { state, ports, flow, now, start, assertion, proved };
@@ -360,4 +360,17 @@ test("the known permissions refusal survives the private flow and consumes its c
   await assert.rejects(x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT), ReadOnlyPermissionsRequired);
   await assert.rejects(x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT), rejected);
   assert.equal(x.state.executed, 1);
+});
+
+test("a Futures key setup binds the exact key mode to the frozen credential write", async () => {
+  const x = fixture("register", { keyMode: LIVE_FUTURES_KEY_MODE });
+  const { granted, body } = await x.proved();
+  assert.equal(JSON.parse(body).key_mode, LIVE_FUTURES_KEY_MODE);
+  await x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT);
+  assert.equal(x.state.executed, 1);
+  const y = fixture("register", { keyMode: LIVE_FUTURES_KEY_MODE });
+  const second = await y.proved();
+  const legacy = buildBrowserCredentialBody(second.prepared.preview.target, TRIPLE);
+  await assert.rejects(y.flow.execute(y.state.bound, second.granted.flow_token, legacy, CONSENT), rejected);
+  assert.equal(y.state.executed, 0);
 });

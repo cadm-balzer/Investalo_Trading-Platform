@@ -66,7 +66,7 @@ export default async function Page() {
     </section>
     <section className="panel">
       <div className="section-heading"><h2>Bitget Echtgeld</h2></div>
-      <p className="panel-intro">Verwalte deinen Bitget-Lesezugang und das USDT-Kapital für neue CBT-Baskets.</p>
+      <p className="panel-intro">Verwalte deinen Bitget-Schlüssel und das USDT-Kapital für neue CBT-Baskets.</p>
       <Link href="/account/settings/crypto/live" className="button secondary">Echtgeldeinstellungen öffnen</Link>
     </section>
   </Shell>;

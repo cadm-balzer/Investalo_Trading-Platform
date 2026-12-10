@@ -1,0 +1,9 @@
+# Extend the existing private live-read deployment after migration 026.
+# This enables key onboarding only. Broker requests remain signed GETs.
+services:
+  cockpit:
+    environment:
+      COCKPIT_BITGET_LIVE_FUTURES_KEY_SETUP: "1"
+  bitget-live-read-executor:
+    environment:
+      BITGET_LIVE_FUTURES_KEY_SETUP: "1"

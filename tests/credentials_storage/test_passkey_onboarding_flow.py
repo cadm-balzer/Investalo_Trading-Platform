@@ -15,9 +15,10 @@ from investalo_bitget.signing import FUTURES_PATH, INFO_PATH
 from investalo_bitget.transport import ReadResponse
 from investalo_credential_store import CredentialStore, StoreContext
 from investalo_credential_store.bitget_payload import decode_credentials
+from investalo_credential_store.futures_credential_store import FuturesCredentialStore
 from investalo_credential_store.passkey_onboarding import PasskeyBitgetOnboarding
 from investalo_credential_store.passkey_request_assertion import (
-    PasskeyRequestContext, PasskeyRequestVerifier,
+    LIVE_FUTURES_KEY_MODE, PasskeyRequestContext, PasskeyRequestVerifier,
 )
 from investalo_credential_store.request_assertion import OnboardingRejected
 from conftest import connect_as
@@ -58,22 +59,23 @@ def issue(f, action, body):
         )).fetchone()["receipt"]
 
 
-def services(f, ring, broker, r, *, connect=None, require_usdt_futures=False):
+def services(f, ring, broker, r, *, connect=None, require_usdt_futures=False, key_mode=None):
     context = StoreContext(tenant_id=f["tenant_a"], user_id=f["user_a"],
                            expected_login_role=os.environ["CREDENTIAL_TEST_USER_A"])
     factory = connect or (lambda: connect_as("a", tuple_rows=True))
-    store = CredentialStore(context, ring, connect=factory)
+    store = (FuturesCredentialStore(context, ring, connect=factory, account=f["account_a"])
+             if key_mode else CredentialStore(context, ring, connect=factory))
     service = PasskeyBitgetOnboarding(
         context, ring, connect=factory, transport=broker, expected_egress_ip=IP,
         platform_account_id=f["account_a"] if require_usdt_futures else None,
-        require_usdt_futures=require_usdt_futures,
+        require_usdt_futures=require_usdt_futures, key_mode=key_mode,
         request_context=PasskeyRequestContext(
             tenant_id=f["tenant_a"], user_id=f["user_a"], subject=r["subject"],
             auth_epoch=r["auth_epoch"], oidc_auth_time=r["oidc_auth_time"],
             session_binding=r["session_binding"], session_expires_at=r["session_expires_at"],
         ),
         verifier=PasskeyRequestVerifier(key=KEY, oidc_issuer=f["issuer"],
-                                       origin=ORIGIN, clock=lambda: int(time())),
+                                       origin=ORIGIN, clock=lambda: int(time()), key_mode=key_mode),
     )
     return store, service
 
@@ -154,6 +156,62 @@ def test_live_onboarding_proves_usdt_futures_before_write(credential_database, t
     assert result.credential_revision == 1
     assert store.read(result.connection_id).snapshot.binding.broker_uid == identity.uid
     assert calls == [INFO_PATH, INFO_PATH, FUTURES_PATH, INFO_PATH, FUTURES_PATH]
+
+
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_direct_futures_key_uses_read_checks_and_preserves_the_passkey_lock(credential_database, tmp_path, upgrade):
+    if os.environ["CREDENTIAL_TEST_USER_A"] != "investalo_bitget_live_read":
+        pytest.skip("requires the isolated pilot LOGIN for migration 026")
+    f, broker = credential_database, Broker()
+    enroll(f)
+    with connect_as("admin") as db:
+        db.execute("INSERT INTO platform.bitget_live_capital(tenant_id,user_id,account_id) VALUES(%s,%s,%s)",
+                   (f["tenant_a"], f["user_a"], f["account_a"]))
+    ring, _ = keyring(tmp_path / "keys")
+    action, existing = "register", None
+    if upgrade:
+        _, initial, _ = apply(f, ring, broker, "register", request(f, "register"))
+        action, existing = "replace", initial.connection_id
+    broker.patch = {"authorities": ["cpow", "coow", "stor"]}
+    calls = []
+
+    def transport(packet):
+        calls.append(packet.path)
+        assert packet.method == "GET" and "paptrading" not in packet.headers
+        if packet.path == INFO_PATH:
+            return broker(packet)
+        assert packet.path == FUTURES_PATH
+        return ReadResponse(200, json.dumps({"code": "00000", "requestTime": int(time() * 1000),
+            "data": [{"marginCoin": "USDT", "accountEquity": "10000", "available": "9999"}]}).encode())
+
+    fields = json.loads(request(f, action, existing))
+    body = json.dumps({**fields, "key_mode": LIVE_FUTURES_KEY_MODE}).encode()
+    r = issue(f, action, body)
+    _, old_executor = services(f, ring, transport, r)
+    signed = token(r)
+    denied("authentication_required", lambda: old_executor.apply(action, token=signed, body=body))
+    assert calls == []
+    store, executor = services(f, ring, transport, r, require_usdt_futures=True, key_mode=LIVE_FUTURES_KEY_MODE)
+    answer = executor.apply(action, token=signed, body=body)
+    assert completion(r) == ["completed"]
+    assert calls == [INFO_PATH, FUTURES_PATH]
+    stored = store.read(answer.connection_id)
+    assert stored.snapshot.binding.connection_mode == LIVE_FUTURES_KEY_MODE
+    assert stored.snapshot.binding.broker_uid == broker.uid
+    assert stored.snapshot.binding.credential_revision == (2 if upgrade else 1)
+    assert decode_credentials(stored.payload)._api_key == fields["credentials"]["api_key"]
+    legacy_store, _ = services(f, ring, transport, r)
+    from investalo_credential_store.models import StoreRejected
+    with pytest.raises(StoreRejected):
+        legacy_store.read(answer.connection_id)
+    denied("concurrent_change", lambda: executor.apply(action, token=signed, body=body))
+    revoke = {**json.loads(request(f, "revoke", answer.connection_id, revision=answer.credential_revision,
+                                   storage=answer.storage_version)), "key_mode": LIVE_FUTURES_KEY_MODE}
+    revoke_body = json.dumps(revoke).encode()
+    r = issue(f, "revoke", revoke_body)
+    _, executor = services(f, ring, transport, r, require_usdt_futures=True, key_mode=LIVE_FUTURES_KEY_MODE)
+    assert executor.apply("revoke", token=token(r), body=revoke_body).status == "revoked"
+    assert calls == [INFO_PATH, FUTURES_PATH]
 
 
 def test_roundtrip_restart_replace_and_paused_keyless_revoke(credential_database, tmp_path):

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { BackendError } from "@/lib/backend";
+import { liveFuturesKeySetupEnabled } from "@/lib/bitget-live-read-runtime";
 import { readBitgetLiveSettings } from "@/lib/bitget-live-settings-server";
 import { Shell } from "@/components/dashboard";
 import { Login } from "@/components/login";
@@ -17,6 +18,7 @@ export default async function Page() {
   catch (error) {
     if (error instanceof BackendError && error.status === 401) return <Login expired />;
   }
+  const tradingKey = liveFuturesKeySetupEnabled();
   return <Shell session={session} section="crypto" connected={data !== undefined}>
     <Link href="/account/settings/crypto" className="detail-back">← Crypto Settings</Link>
     <section className="panel">
@@ -25,7 +27,8 @@ export default async function Page() {
         <ol>
           <li>Aktiviere unter <Link href="/account/settings/security">Sicherheit</Link> deinen Cockpit-Passkey.</li>
           <li>Öffne in Bitget dein Classic-Echtgeldkonto mit USDT-M Futures. Erstelle einen separaten API-Schlüssel.
-            Wähle für Kontoinformationen und Futures <strong>Read-only (Nur Lesen)</strong>.
+            Wähle {tradingKey ? <><strong>Read-Write für Futures</strong> und Leserechte für Kontoinformationen.
+              Beschränke Schreibrechte auf Futures.</> : <>für Kontoinformationen und Futures <strong>Read-only (Nur Lesen)</strong>.</>}
             {data && <> Trage als einzige erlaubte IP <code>{data.egressIp}</code> ein.</>}</li>
           <li>Gib API-Key, Secret und API-Passphrase unten im Cockpit ein und bestätige die Verbindung mit deinem Passkey.</li>
           <li>Speichere das USDT-Kapital, das dem Cockpit zur Verfügung stehen soll.
@@ -37,14 +40,15 @@ export default async function Page() {
     </section>
     <section className="panel">
       <div className="section-heading"><h2>Bitget-Echtgeldkonto</h2><span className="badge neutral">
-        {data?.metadata.connection?.status === "active" ? "LESEZUGANG HINTERLEGT" : "LESEZUGANG"}
+        {data?.metadata.connection?.status === "active" ? "SCHLÜSSEL HINTERLEGT" : tradingKey ? "FUTURES" : "LESEZUGANG"}
       </span></div>
-      <p className="panel-intro">Für diese Maske brauchst du einen Schlüssel mit <strong>Read-only (Nur Lesen)</strong>.
-        Einen Futures-Schlüssel mit Read-Write kannst du später über die separate Handelsfreigabe hinterlegen.</p>
+      {tradingKey ? <p className="panel-intro">Das Cockpit prüft mit deinem Futures-Handelsschlüssel zunächst den Kontozugriff.
+        Die Freigabe zum Speichern des Schlüssels und die Startfreigabe für den Handel sind getrennte Schritte.</p> :
+        <p className="panel-intro">Für diese Maske brauchst du einen Schlüssel mit <strong>Read-only (Nur Lesen)</strong>.</p>}
       {data === undefined ? <p role="status">Die Kontodaten konnten nicht geladen werden.</p>
         : !data ? <p role="status">Dir ist derzeit kein Bitget-Echtgeldzugang zugeordnet.</p>
         : !data.hasPasskey ? <p>Aktiviere deinen Cockpit-Passkey, um den Bitget-Schlüssel zu verwalten.</p>
-        : <PasskeyCredentialForm csrf={session.csrf} accounts={[data.metadata]} reloadHref="/account/settings/crypto/live" />}
+        : <PasskeyCredentialForm csrf={session.csrf} accounts={[data.metadata]} keyMode={data.keyMode} reloadHref="/account/settings/crypto/live" />}
     </section>
     {data && <section className="panel">
       <div className="section-heading"><h2>CBT-Handelskapital</h2></div>

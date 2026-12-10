@@ -2,6 +2,9 @@
 
 ## Bitget Echtgeld vor FTMO
 
+Die [direkte Handelsschlüssel-Einrichtung](bitget-live-futures-key.md)
+ersetzt in der Folgeversion den zusätzlichen Leseschlüssel als Voraussetzung.
+
 Die [Leseanbindung und Kapitalmaske](bitget-live-read.md) laufen in
 Produktion. Der [Kontoabgleich und Orderkern](bitget-live-trading-core.md)
 sind lokal geprüft. Offen sind die Abnahme mit dem persönlichen Leseschlüssel,

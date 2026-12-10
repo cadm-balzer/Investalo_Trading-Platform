@@ -23,6 +23,7 @@ from .request_assertion import OnboardingRejected
 
 MAX_SAFE_INTEGER = 9007199254740991
 MAX_BODY_BYTES = 4096
+LIVE_FUTURES_KEY_MODE = "real_futures_trading"
 TARGETS = MappingProxyType({
     action: f"/v1/credentials/bitget/{action}"
     for action in ("register", "replace", "revoke")
@@ -150,13 +151,15 @@ def _target(value, action):
     return MappingProxyType(dict(value))
 
 
-def _body(raw, target):
+def _body(raw, target, key_mode):
     """Compare parsed fields without normalizing the signed raw body bytes."""
     body = _json(raw)
     fields = set(target) - {"action"}
+    if key_mode is not None:
+        fields.add("key_mode")
     if target["action"] != "revoke":
         fields.add("credentials")
-    if type(body) is not dict or set(body) != fields:
+    if type(body) is not dict or set(body) != fields or body.get("key_mode") != key_mode:
         raise ValueError()
     for field in set(target) - {"action"}:
         # JSON equality must not conflate 1, 1.0 and true.
@@ -203,18 +206,18 @@ class PasskeyActionAssertion(_PrivateImmutable):
 
 class PasskeyRequestVerifier(_PrivateImmutable):
     """Dedicated passkey audience/key; deliberately unrelated to RequestVerifier."""
-    __slots__ = ("_key", "_issuer", "_origin", "_rp_id", "_clock")
+    __slots__ = ("_key", "_issuer", "_origin", "_rp_id", "_clock", "_key_mode")
 
-    def __init__(self, *, key: bytes, oidc_issuer: str, origin: str, clock):
+    def __init__(self, *, key: bytes, oidc_issuer: str, origin: str, clock, key_mode=None):
         try:
-            if type(key) is not bytes or not 32 <= len(key) <= 128 or not callable(clock):
+            if type(key) is not bytes or not 32 <= len(key) <= 128 or not callable(clock) or key_mode not in (None, LIVE_FUTURES_KEY_MODE):
                 raise ValueError()
             _origin(oidc_issuer)
             rp_id = _origin(origin)
         except Exception:
             raise OnboardingRejected("invalid_context") from None
         for field, value in (("_key", key), ("_issuer", oidc_issuer),
-                             ("_origin", origin), ("_rp_id", rp_id), ("_clock", clock)):
+                             ("_origin", origin), ("_rp_id", rp_id), ("_clock", clock), ("_key_mode", key_mode)):
             object.__setattr__(self, field, value)
 
     def verify(self, token: str, *, action: str, body: bytes,
@@ -278,7 +281,7 @@ class PasskeyRequestVerifier(_PrivateImmutable):
                     or context.session_expires_at <= current):
                 raise ValueError()
             claims["target"] = _target(claims["target"], action)
-            _body(body, claims["target"])
+            _body(body, claims["target"], self._key_mode)
             return PasskeyActionAssertion(**claims)
         except Exception:
             raise OnboardingRejected("authentication_required") from None
