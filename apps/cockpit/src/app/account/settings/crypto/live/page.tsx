@@ -6,6 +6,8 @@ import { readBitgetLiveSettings } from "@/lib/bitget-live-settings-server";
 import { Shell } from "@/components/dashboard";
 import { Login } from "@/components/login";
 import { PasskeyCredentialForm } from "@/components/passkey-credential-form";
+import { readBitgetLiveStartStatus } from "@/lib/bitget-live-start-server";
+import { BitgetLiveStart } from "@/components/bitget-live-start";
 import { BitgetLiveCapitalForm } from "@/components/bitget-live-capital-form";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +21,7 @@ export default async function Page() {
     if (error instanceof BackendError && error.status === 401) return <Login expired />;
   }
   const tradingKey = liveFuturesKeySetupEnabled();
+  const start = data && tradingKey ? await readBitgetLiveStartStatus(session, data.accountId).catch(() => null) : null;
   return <Shell session={session} section="crypto" connected={data !== undefined}>
     <Link href="/account/settings/crypto" className="detail-back">← Crypto Settings</Link>
     <section className="panel">
@@ -55,5 +58,8 @@ export default async function Page() {
       <div className="section-heading"><h2>CBT-Handelskapital</h2></div>
       <BitgetLiveCapitalForm initial={data.capital} tenantId={session.tenantId} accountId={data.accountId} csrf={session.csrf} />
     </section>}
+    {data && start && <BitgetLiveStart key={`${start.revision}:${data.capital.revision}`}
+      initial={start} csrf={session.csrf} capitalRevision={data.capital.revision}
+      canPrepare={data.hasPasskey && data.metadata.connection?.status === "active" && Number(data.capital.capital_usdt) > 0} />}
   </Shell>;
 }

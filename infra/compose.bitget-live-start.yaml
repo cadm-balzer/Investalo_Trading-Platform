@@ -1,0 +1,11 @@
+# Enable after migrating and completing the private release acceptance.
+services:
+  api:
+    environment:
+      API_BITGET_LIVE_START: "1"
+  cockpit:
+    environment:
+      COCKPIT_BITGET_LIVE_START: "1"
+  bitget-live-h1-observer:
+    environment:
+      BITGET_LIVE_START_READER: "1"

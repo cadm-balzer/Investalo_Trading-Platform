@@ -20,6 +20,7 @@ from investalo_bitget.transport import HTTPSReadTransport
 from investalo_credentials import KEKRing
 from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
 from investalo_workers.bitget_live_h1_reconciliation import LiveH1Reconciliation
+from investalo_workers.bitget_live_start import LiveStartReceipt
 
 from .bitget_live_read_runtime import ROOT, LOGIN, KEY_VERSION, PG_CA, _configuration
 from .bitget_payload import decode_credentials
@@ -89,6 +90,10 @@ class LiveH1Runtime:
     def read_setup(self):
         return LiveSetup(*self.store.worker_context())
 
+    def read_start(self, setup):
+        value = self.store.worker_start()
+        return None if value is None else LiveStartReceipt.parse(value, account=self.account, setup=setup)
+
     def account_client(self, setup):
         opened = self.store.read(setup.connection_id)
         key = opened.snapshot.binding
@@ -105,9 +110,16 @@ class LiveH1Runtime:
 
     def once(self):
         try:
+            read_approval = os.getenv("BITGET_LIVE_START_READER") == "1"
+            setup = self.read_setup() if read_approval else None
+            approval = self.read_start(setup) if read_approval else None
             result = self.observer.observe(symbols=SYMBOLS, basket_limit=3)
             data = asdict(result)
             data["hour"] = result.hour.isoformat()
+            if read_approval:
+                if self.read_setup() != setup or self.read_start(setup) != approval:
+                    raise ValueError("live setup or start approval changed during observation")
+                data["start_authorized"] = approval is not None
         except Exception:
             data = {"state": "observation_unavailable"}
         data.update(schema=STATUS, tenant_id=str(self.owner.tenant_id), account_id=str(self.account),
