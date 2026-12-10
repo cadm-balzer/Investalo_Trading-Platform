@@ -131,8 +131,14 @@ function assertion(value: unknown): AuthenticationResponseJSON {
   const response = record(item.response, ["clientDataJSON", "authenticatorData", "signature"], ["userHandle"]);
   const clientDataJSON = base64url(response.clientDataJSON, 1, 4096);
   const clientText = new TextDecoder("utf-8", { fatal: true }).decode(clientDataJSON.bytes);
-  const client = record(jsonObject(clientText, 4096), ["type", "challenge", "origin"], ["crossOrigin"]);
+  // Chromium occasionally adds this compatibility field. The verifier still
+  // checks the signature over the original clientDataJSON bytes.
+  const client = record(jsonObject(clientText, 4096), ["type", "challenge", "origin"],
+    ["crossOrigin", "other_keys_can_be_added_here"]);
+  const compatibility = client.other_keys_can_be_added_here;
   if (client.type !== "webauthn.get" || typeof client.challenge !== "string" || typeof client.origin !== "string" ||
+    (Object.hasOwn(client, "other_keys_can_be_added_here") &&
+      (typeof compatibility !== "string" || compatibility.length > 256 || !compatibility.isWellFormed())) ||
     (Object.hasOwn(client, "crossOrigin") && client.crossOrigin !== false)) throw rejected();
   // topOrigin is deliberately absent from the allowlist, including an empty topOrigin.
   const projected: AuthenticationResponseJSON = { id, rawId: id, type: "public-key", clientExtensionResults: {},
