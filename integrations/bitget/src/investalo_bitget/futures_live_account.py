@@ -234,6 +234,7 @@ class LiveTradingKeyAccountClient(ClassicLiveAccountClient):
     """Reads the same live account through a previously verified Futures trading key."""
 
     _parse_identity = staticmethod(futures_trading_identity)
+    allow_blank_grant = False
 
     def read_startup_profile(self, context, binding, *, contract):
         """Read global startup terms without treating the result as an admission cohort."""

@@ -171,5 +171,6 @@ def futures_accounts(response: ReadResponse, product_type: ProductType) -> tuple
             nonnegative("isolatedMargin"), nonnegative("crossedMargin"),
             nonnegative("coupon"), nonnegative("grant"), mode or None,
             signed("unionTotalMargin"), signed("unionAvailable"), nonnegative("unionMm"), assets,
+            grant_reported_blank=row.get("grant") == "",
         ))
     return tuple(accounts), at

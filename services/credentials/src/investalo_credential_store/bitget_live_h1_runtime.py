@@ -64,6 +64,7 @@ class LiveH1Runtime:
         self.config = _configuration(self.raw)
         self.owner = OwnerContext(self.config["tenant_id"], self.config["user_id"])
         self.account = self.config["account_id"]
+        self.allow_blank_grant = os.getenv("BITGET_LIVE_ALLOW_BLANK_GRANT") == "1"
         self.password = _read(ROOT + "/database-password", limit=64, exact=64).decode("ascii")
         _read(PG_CA, limit=32768, owner=None, mode=0o444)
         key = self._pinned("kek", self.config["kek_sha256"])
@@ -133,7 +134,8 @@ class LiveH1Runtime:
 
     def account_client(self, setup):
         binding, credentials = self._key(setup)
-        client = LiveOrderRecoveryClient(credentials, self.owner, transport=HTTPSReadTransport(timeout_seconds=3))
+        client = LiveOrderRecoveryClient(credentials, self.owner, transport=HTTPSReadTransport(timeout_seconds=3),
+                                         allow_blank_grant=self.allow_blank_grant)
         return client, binding
 
     def entry_lease(self, setup, scope, expires_at):

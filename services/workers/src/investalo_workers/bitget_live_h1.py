@@ -114,7 +114,7 @@ class LiveH1Observer:
             blockers = []
             if (profile.asset_mode, profile.position_mode) != ("single", "one_way_mode"):
                 blockers.append("unsupported_contract_mode")
-            if not wallet_margin_confirmed(wallet):
+            if not wallet_margin_confirmed(wallet, allow_blank_grant=client.allow_blank_grant):
                 blockers.append("wallet_margin_unconfirmed")
             confirmed = tuple((symbol, tuple(blockers) + minimum_blocker(wallet, symbol)) for symbol in symbols)
             confirmed = tuple((symbol, reasons) for symbol, reasons in confirmed if reasons)
@@ -129,10 +129,12 @@ class LiveH1Observer:
         for cohort in cohorts:
             if self.reconciliation is None:
                 admission = assess_live_admission(cohort, binding=binding, now=now, capital=setup.capital,
-                                                  basket_limit=basket_limit, owned=(), unresolved_order=False)
+                                                  basket_limit=basket_limit, owned=(), unresolved_order=False,
+                                                  allow_blank_grant=client.allow_blank_grant)
             else:
                 admission = self.reconciliation.assess_admission(cohort, setup=setup, binding=binding, now=now,
-                                                                  basket_limit=basket_limit)
+                                                                  basket_limit=basket_limit,
+                                                                  allow_blank_grant=client.allow_blank_grant)
             symbol = cohort.contract.symbol
             if admission.blockers:
                 blockers.append((symbol, admission.blockers + minimum_blocker(cohort.wallet, symbol)))

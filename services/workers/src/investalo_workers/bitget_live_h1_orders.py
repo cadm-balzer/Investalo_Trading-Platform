@@ -1,16 +1,22 @@
-"""Prepare and execute the separately approved first H1 Market entry."""
+"""Private live H1 pilot entry, add-ons and emergency reduction."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import re
 from uuid import UUID, uuid5
 
+from investalo_bitget import parse
 from investalo_bitget.futures_demo_signals import SYMBOLS, boundary
 from investalo_bitget.futures_live_order import LiveMarketLimits, LiveOrderCommand, LiveOrderScope, digest
 from investalo_bitget.futures_live_settlement import LiveMoneyBaseline
-from investalo_trading.models import precise
+from investalo_trading.bitget_live_capital import QUANTUM
+from investalo_trading.futures_capital_research import basket_stage_capitals
+from investalo_trading.futures_capital_signals import capital_add_on_price_ceiling
+from investalo_trading.futures_signals import IndicatorParameters
+from investalo_trading.indicators import advance
+from investalo_trading.models import IndicatorState, precise
 
-from .bitget_live_admission import NATIVE_ENTRY_PRICE_FACTOR, live_first_stage_size
+from .bitget_live_admission import NATIVE_ENTRY_PRICE_FACTOR, live_basket_principal, live_first_stage_size, live_stage_size
 from .bitget_live_h1 import SIGNAL_TTL, LiveH1Observer
 from .bitget_live_h1_reconciliation import LiveH1Reconciliation
 from .bitget_live_start import LiveStartReceipt
@@ -111,7 +117,8 @@ class LiveH1FirstOrder:
         cohort, money = client.capture_entry(binding.owner, binding, scope, contract=first.symbol)
         now = self.clock()
         admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=start.capital,
-                                                 basket_limit=start.basket_limit)
+                                                 basket_limit=start.basket_limit,
+                                                 allow_blank_grant=client.allow_blank_grant)
         capital = admission.new_basket_capital
         if admission.blockers or capital is None or not capital:
             return "account_blocked"
@@ -159,19 +166,30 @@ class LiveH1FirstOrder:
                 or any(command.symbol != opening.symbol or fill.cycle != 1 for command, fill in rows)):
             raise ValueError("first live basket ownership is unconfirmed")
 
+        setup = self.observer.read_setup()
+        now = self.clock()
+        hour = boundary(now)
+        start = None
+        window = None
+        if (prior_attempt.side != "sell" and len(rows) < 5 and setup.account_status != "paused"
+                and now - hour < SIGNAL_TTL and not self.outbox.add_ons_locked(opening.symbol, 1)):
+            start = self.read_start(setup)
+            if start is not None and opening.symbol in start.symbols:
+                window = self.observer.warmup.collect(start.symbols, hour)
+
         market = self.observer.market.read()
         last_price = next(mark.price for mark in market.trade if mark.symbol == opening.symbol)
-        setup = self.observer.read_setup()
         client, binding = self.observer.account_client(setup)
         scope = self.outbox.scope
         cohort, money = client.capture_entry(binding.owner, binding, scope, contract=opening.symbol)
         now = self.clock()
-        admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=None, basket_limit=3)
+        admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=None, basket_limit=3,
+                                                 allow_blank_grant=client.allow_blank_grant)
         native = money.target(opening.symbol)
         if admission.blockers or native is None or native.margin != sum(fill.margin_delta for _, fill in rows):
             return "exit_account_blocked"
         if prior_attempt.side != "sell" and last_price > first_fill.quote / first_fill.quantity * Decimal(".45"):
-            return "first_basket_open"
+            return self._add_on(rows, setup, start, hour, window, market, last_price, cohort, native, money, binding)
         row, = (row for row in market.contracts if row["symbol"] == opening.symbol)
         limits = LiveMarketLimits.from_contract(row, opening.symbol)
         tick = self._price_tick(row)
@@ -199,6 +217,95 @@ class LiveH1FirstOrder:
         self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=LiveMoneyBaseline(money, tick, 1),
                              transport=lambda packet: self.send(command, packet), clock=self.clock)
         return "order_reconciliation"
+
+    def _add_on(self, rows, setup, start, hour, window, market, last_price, cohort, native, money, binding):
+        opening, _ = rows[0]
+        _, last = rows[-1]
+        symbol = opening.symbol
+        average = sum(fill.quote for _, fill in rows) / last.remaining_quantity
+        activation = average * Decimal("1.05")
+        if self.outbox.add_ons_locked(symbol, 1):
+            return "basket_add_ons_locked"
+        if market.earliest_at is None or not market.earliest_at <= market.observed_at <= self.clock() < market.earliest_at + QUOTE_TTL:
+            return "entry_evidence_expired"
+        if last_price >= activation:
+            self.outbox.lock_add_ons(symbol, 1, market.source_digest)
+            return "basket_add_ons_locked"
+        if window is None or start is None or window.symbols != start.symbols or window.end != hour:
+            return "first_basket_open"
+        bars = tuple(frame.trade[window.symbols.index(symbol)] for frame in window.frames)
+        if (not bars or bars[-1].close_time != hour or bars[0].open_time > last.executed_at
+                or not hour <= window.fetched_at <= self.clock() < hour + SIGNAL_TTL):
+            return "add_on_history_unconfirmed"
+        if any(bar.close_time > last.executed_at and bar.high >= activation for bar in bars):
+            self.outbox.lock_add_ons(symbol, 1, window.source_digest)
+            return "basket_add_ons_locked"
+        if len(rows) >= 5 or not self._rearmed(bars, last.executed_at):
+            return "first_basket_open"
+
+        row, = (row for row in market.contracts if row["symbol"] == symbol)
+        limits = LiveMarketLimits.from_contract(row, symbol)
+        ask = dict(market.asks)[symbol]
+        price = ask * NATIVE_ENTRY_PRICE_FACTOR
+        if price > capital_add_on_price_ceiling(last.quote / last.quantity):
+            return "add_on_price_above_limit"
+        stage = len(rows) + 1
+        quantity, reason = live_stage_size(opening.frozen_capital, ask, limits, stage=stage)
+        if reason:
+            return reason
+        if not self._funds_cover_add_on(rows, opening.frozen_capital, stage, quantity * price, row, native, cohort.wallet):
+            return "add_on_margin_unavailable"
+        scope = self.outbox.scope
+        command_id = str(uuid5(UUID(opening.command_id), f"add-on/{stage}/{hour.isoformat()}"))
+        if self.outbox.last_attempt.command_id == command_id:
+            return "waiting_next_h1_close"
+        expires_at = min(hour + SIGNAL_TTL, market.earliest_at + QUOTE_TTL,
+                         money.first_at + QUOTE_TTL, cohort.expires_at)
+        if self.clock() >= expires_at:
+            return "entry_evidence_expired"
+        command = LiveOrderCommand(scope, command_id, symbol, "buy", quantity, last.remaining_quantity,
+            limits, price, opening.frozen_capital, opening.capital_revision, setup.credential_revision,
+            digest(("bitget-live-h1-add-on/1", stage, last.native_order_digest, window.source_digest,
+                    market.source_digest, cohort.response_hashes, money.source_sha256)), expires_at)
+        lease = self.lease(setup, scope, expires_at)
+
+        def authorize(candidate):
+            current = self.observer.read_setup()
+            if (candidate != command or current != setup or self.read_start(current) != start
+                    or self.outbox.settlements != rows or self.outbox.add_ons_locked(symbol, 1)
+                    or self.clock() >= expires_at):
+                raise ValueError("live add-on terms changed before dispatch")
+            cohort.check(binding, self.clock())
+            return digest(("bitget-live-cbt-add-on/1", str(start.receipt_id), command.record()))
+
+        baseline = LiveMoneyBaseline(money, self._price_tick(row), 1)
+        self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=baseline,
+                             transport=lambda packet: self.send(command, packet), clock=self.clock)
+        return "order_reconciliation"
+
+    @staticmethod
+    def _rearmed(bars, last_fill_at):
+        indicator = IndicatorState()
+        parameters = IndicatorParameters()
+        rearmed = False
+        for bar in bars:
+            indicator = advance(indicator, bar, parameters)
+            if bar.close_time > last_fill_at and indicator.rsi is not None and indicator.rsi > 30:
+                rearmed = True
+        return rearmed and indicator.rsi is not None and indicator.rsi < 30
+
+    @staticmethod
+    def _funds_cover_add_on(rows, frozen, stage, notional, row, native, wallet):
+        rate = parse.amount(row.get("takerFeeRate"))
+        if rate is None or not Decimal(0) < rate < Decimal(1):
+            return False
+        principal = live_basket_principal(frozen)
+        reserved_cost = frozen - principal
+        spent_cost = sum(-fill.fee for _, fill in rows) + max(Decimal(0), -native.funding)
+        new_margin = notional / 2
+        remaining_margin = new_margin + sum(basket_stage_capitals(principal, QUANTUM)[stage:])
+        return (native.margin + remaining_margin <= principal and spent_cost + notional * rate <= reserved_cost
+                and remaining_margin + reserved_cost - spent_cost <= min(wallet.available, wallet.isolated_max_available))
 
     @staticmethod
     def _price_tick(row):
