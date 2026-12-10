@@ -15,10 +15,14 @@ import psycopg
 from investalo_bitget import AccountBinding, OwnerContext
 from investalo_bitget.futures_demo_signals import SYMBOLS
 from investalo_bitget.futures_demo_warmup import LiveWarmupSource
+from investalo_bitget.futures_live_order import LiveTradingCredential
+from investalo_bitget.futures_live_order_transport import send_live_market_order
 from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
+from investalo_bitget.futures_live_settlement import check_live_scope
 from investalo_bitget.transport import HTTPSReadTransport
 from investalo_credentials import KEKRing
 from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
+from investalo_workers.bitget_live_h1_orders import LiveH1FirstOrder
 from investalo_workers.bitget_live_h1_reconciliation import LiveH1Reconciliation
 from investalo_workers.bitget_live_start import LiveStartReceipt
 
@@ -40,12 +44,14 @@ def clock():
 
 
 class LiveH1Runtime:
-    def __init__(self, *, outbox=None, publish_connect=None):
+    def __init__(self, *, outbox=None, publish_connect=None, read_first_approval=None):
         if (os.geteuid() != 10003 or os.getenv("BITGET_LIVE_H1_OBSERVER") != "1"
                 or any(name.startswith("PG") for name in os.environ)):
             raise ValueError("private live H1 observer disabled")
         if publish_connect is not None and outbox is None:
             raise ValueError("a restored live outbox is required to publish trades")
+        if read_first_approval is not None and (outbox is None or publish_connect is None):
+            raise ValueError("first live order requires a restored journal and its scoped publisher")
         index = STATE.lstat()
         if STATE.is_symlink() or index.st_uid != 10003 or index.st_mode & 0o7777 != 0o700:
             raise ValueError("private live observation directory required")
@@ -68,6 +74,11 @@ class LiveH1Runtime:
         self.observer = LiveH1Observer(warmup=LiveWarmupSource(), market=LiveH1MarketSource(),
                                        read_setup=self.read_setup, account_client=self.account_client, clock=clock,
                                        reconciliation=reconciliation)
+        self.first_order = None
+        if read_first_approval is not None:
+            self.first_order = LiveH1FirstOrder(observer=self.observer, reconciliation=reconciliation,
+                read_start=self.read_start, read_first_approval=read_first_approval, lease=self.entry_lease,
+                send=send_live_market_order)
         self.read_setup()
 
     @staticmethod
@@ -94,7 +105,7 @@ class LiveH1Runtime:
         value = self.store.worker_start()
         return None if value is None else LiveStartReceipt.parse(value, account=self.account, setup=setup)
 
-    def account_client(self, setup):
+    def _key(self, setup):
         opened = self.store.read(setup.connection_id)
         key = opened.snapshot.binding
         if (key.connection_mode != LIVE_FUTURES_KEY_MODE
@@ -104,22 +115,26 @@ class LiveH1Runtime:
             raise ValueError("current Futures key no longer matches")
         binding = AccountBinding(self.owner, key.broker_uid, key.parent_uid,
                                  expected_egress_ip=self.config["egress_ip"])
-        client = LiveOrderRecoveryClient(decode_credentials(opened.payload), self.owner,
-                                         transport=HTTPSReadTransport(timeout_seconds=3))
+        return binding, decode_credentials(opened.payload)
+
+    def account_client(self, setup):
+        binding, credentials = self._key(setup)
+        client = LiveOrderRecoveryClient(credentials, self.owner, transport=HTTPSReadTransport(timeout_seconds=3))
         return client, binding
+
+    def entry_lease(self, setup, scope, expires_at):
+        binding, credentials = self._key(setup)
+        check_live_scope(scope, binding)
+        if (scope.account_id, scope.trading_connection_id) != (str(self.account), str(setup.connection_id)):
+            raise ValueError("original live order account and key required")
+        return LiveTradingCredential(scope, setup.credential_revision, credentials, expires_at)
 
     def once(self):
         try:
-            read_approval = os.getenv("BITGET_LIVE_START_READER") == "1"
-            setup = self.read_setup() if read_approval else None
-            approval = self.read_start(setup) if read_approval else None
-            result = self.observer.observe(symbols=SYMBOLS, basket_limit=3)
-            data = asdict(result)
-            data["hour"] = result.hour.isoformat()
-            if read_approval:
-                if self.read_setup() != setup or self.read_start(setup) != approval:
-                    raise ValueError("live setup or start approval changed during observation")
-                data["start_authorized"] = approval is not None
+            if self.first_order is None:
+                data = self.observe()
+            else:
+                data = {"state": self.first_order.once()}
         except Exception:
             data = {"state": "observation_unavailable"}
         data.update(schema=STATUS, tenant_id=str(self.owner.tenant_id), account_id=str(self.account),
@@ -128,6 +143,19 @@ class LiveH1Runtime:
         mac = hmac.digest(self.status_key, (STATUS + "\0" + payload).encode(), "sha256").hex()
         wire = json.dumps({"payload": payload, "mac": mac}, separators=(",", ":")).encode()
         atomic(STATE / "status.json", wire)
+
+    def observe(self):
+        read_approval = os.getenv("BITGET_LIVE_START_READER") == "1"
+        setup = self.read_setup() if read_approval else None
+        approval = self.read_start(setup) if read_approval else None
+        result = self.observer.observe(symbols=SYMBOLS, basket_limit=3)
+        data = asdict(result)
+        data["hour"] = result.hour.isoformat()
+        if read_approval:
+            if self.read_setup() != setup or self.read_start(setup) != approval:
+                raise ValueError("live setup or start approval changed during observation")
+            data["start_authorized"] = approval is not None
+        return data
 
 
 def main():

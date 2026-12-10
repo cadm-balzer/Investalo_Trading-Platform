@@ -62,6 +62,7 @@ class NativeMarketView:
     asks: tuple[tuple[str, Decimal], ...]
     observed_at: datetime
     source_digest: str
+    earliest_at: datetime | None = None
 
 
 class DemoH1MarketSource:
@@ -99,7 +100,8 @@ class DemoH1MarketSource:
             tuple(LedgerMark(s, amount(quotes[s], "lastPr")) for s in UNIVERSE),
             tuple(LedgerMark(s, amount(quotes[s], "markPrice")) for s in UNIVERSE),
             tuple((s, amount(quotes[s], "askPr")) for s in UNIVERSE), max(t for _, t in parsed),
-            digest((self.source_domain, tuple(hashlib.sha256(r.body).hexdigest() for r in replies))))
+            digest((self.source_domain, tuple(hashlib.sha256(r.body).hexdigest() for r in replies))),
+            earliest_at=min(t for _, t in parsed))
 
 
 class LiveH1MarketSource(DemoH1MarketSource):

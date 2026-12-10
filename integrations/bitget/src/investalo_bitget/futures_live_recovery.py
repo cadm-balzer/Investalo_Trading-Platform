@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from . import parse
+from .futures_demo_signals import SYMBOLS
 from .futures_live_account import LiveTradingKeyAccountClient, MAX_AGE
 from .futures_live_fills import MAX_PAGES, parse_live_fill_page, reconcile_live_executions
 from .futures_live_order import LiveOrderCommand, observe_order
@@ -75,6 +76,19 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
     def capture_money(self, context, binding, scope):
         with self._account_reads(context, binding, scope) as fetch:
             return self._money_snapshot(fetch, scope)
+
+    def capture_entry(self, context, binding, scope, *, contract):
+        """Admit and settle against the exact same native wallet and position replies."""
+        check_live_scope(scope, binding)
+        if contract not in SYMBOLS:
+            raise ValueError("unsupported live entry contract")
+        anchor = "BTCUSDT" if contract != "BTCUSDT" else "ETHUSDT"
+        cohorts, wallet, positions = self._capture_guarded(context, binding, (contract, anchor), include_sources=True)
+        view = cohorts[0]
+        now = self._now()
+        snapshot = live_money_snapshot(wallet, positions, scope, now=now)
+        view.check(binding, now)
+        return view, snapshot
 
     def recover_money(self, context, binding, command, baseline, *, attempted_at):
         baseline.check(command, attempted_at)

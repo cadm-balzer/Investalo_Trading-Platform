@@ -161,6 +161,12 @@ class LiveOrderOutbox:
         return self._sequence, self._head
 
     @property
+    def has_attempts(self):
+        with self._lock:
+            self._guard()
+            return bool(self._commands)
+
+    @property
     def pending(self):
         self._guard()
         return self._pending
@@ -236,7 +242,7 @@ class LiveOrderOutbox:
                 or command.command_id in self._commands or self._pending is not None):
             raise ValueError("live order must reconcile original attempt before dispatch")
 
-    def dispatch(self, command, *, authorize, lease, transport, clock, money_baseline=None):
+    def dispatch(self, command, *, authorize, lease, transport, clock, money_baseline=None, first_only=False):
         """The caller supplies current broker and durable user consent checks.
 
         An unknown outcome after fsync is never retried. This port has no installed
@@ -244,6 +250,8 @@ class LiveOrderOutbox:
         """
         with self._lock:
             self._guard()
+            if type(first_only) is not bool or first_only and self._commands:
+                raise ValueError("the first live order has already been attempted")
             self._check_attempt(command)
             approval = authorize(command)
             _sha(approval)
