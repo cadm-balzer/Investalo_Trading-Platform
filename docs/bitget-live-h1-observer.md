@@ -94,3 +94,27 @@ Die bestehende Logik für Budget und Wiederanlauf laufender Baskets verwendet
 deren ursprüngliche Daten. Der Beobachter meldet weiterhin deaktivierte
 Ausführung. Für eine echte Order sind der operative Strategie- und
 Orderpfad, ein bestätigter Brokerabgleich und das Live-Gate erforderlich.
+
+## Erster H1-Orderversuch
+
+Der private H1-Orderpfad für den ersten Einstieg liest eine aktuelle
+Startfreigabe und einen gesonderten, an Konto, Kontrakt und maximalen
+geplanten Orderwert gebundenen Nachweis. Ein ursprünglicher H1-Abschluss
+mit zwei RSI-Werten unter 30, eine frische native Geldbasis und Bitgets
+Mengenraster sind Voraussetzung. Die Orderzulassung und der spätere
+Geldabgleich verwenden dieselben nativen Wallet- und Positionsantworten.
+Alle fünf Orderkategorien werden vollständig abgerufen. Der kürzeste
+Quellzeitraum begrenzt die Order bis zum POST. Das Kapital bleibt auf das
+kleinere Cockpit- und Marginbudget beschränkt.
+
+Der Worker prüft die Freigaben erneut rund um den dauerhaften
+Journalversuch. Für diesen ersten Einstieg ist genau ein POST vorgesehen.
+Nach unbekannter Antwort liest der Wiederanlauf ausschließlich die
+ursprüngliche Order, Füllungen, Kontostände und Bills. Die Freigabe bleibt
+nach einem Versuch verbraucht, auch nach Neustart oder Stornierung.
+
+Der bisherige Produktionsstarter läuft im Beobachtungsmodus. Der
+Orderpfad benötigt einen installierten Herausgeber des Nachweises für die
+erste Order und ein eigenes Echtgeldjournal mit seinem Journal-Login.
+Die automatische Verwaltung laufender Echtgeld-Baskets einschließlich
+Nachkäufen und Schutzorders bleibt vor dem Rollout offen.

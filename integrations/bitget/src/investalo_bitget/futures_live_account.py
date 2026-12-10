@@ -129,6 +129,9 @@ class ClassicLiveAccountClient(ClassicReadClient):
         return self.capture_contracts(context, binding, contracts=(contract,))[0]
 
     def capture_contracts(self, context, binding, *, contracts):
+        return self._capture_guarded(context, binding, contracts)
+
+    def _capture_guarded(self, context, binding, contracts, *, include_sources=False):
         if type(binding) is not AccountBinding or binding.expected_egress_ip is None:
             raise BitgetRejected(ErrorCode.IP_GATE_REQUIRED)
         if (type(contracts) is not tuple or not 1 <= len(contracts) <= 7
@@ -137,11 +140,11 @@ class ClassicLiveAccountClient(ClassicReadClient):
         if not self._cohort.acquire(blocking=False):
             raise BitgetRejected(ErrorCode.LOCAL_RATE_LIMIT)
         try:
-            return self._capture(context, binding, contracts)
+            return self._capture(context, binding, contracts, include_sources=include_sources)
         finally:
             self._cohort.release()
 
-    def _capture(self, context, binding, contracts):
+    def _capture(self, context, binding, contracts, *, include_sources=False):
         started = self._now()
         info = self.read_identity(context, binding=binding)
         if info.ip_whitelist != (binding.expected_egress_ip,):
@@ -222,8 +225,9 @@ class ClassicLiveAccountClient(ClassicReadClient):
         if not started <= observed < expires:
             raise LiveCohortExpired()
         source_hashes = tuple(hashes[key] for key in (sorted(hashes) if parallel else hashes))
-        return tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, orders, mode,
-                                       observed, expires, source_hashes) for mode in modes)
+        cohorts = tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, orders, mode,
+                                          observed, expires, source_hashes) for mode in modes)
+        return (cohorts, wallet[0], position_packet[0]) if include_sources else cohorts
 
 
 class LiveTradingKeyAccountClient(ClassicLiveAccountClient):

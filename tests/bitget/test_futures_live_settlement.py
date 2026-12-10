@@ -41,6 +41,7 @@ class FinancialBroker(Broker):
     def __init__(self, order, *, zero=False, foreign_funding=False, full_exit=False):
         super().__init__()
         self.order, self.zero = order, zero
+        self.event_at = AT
         self.clock = AT - timedelta(seconds=1)
         self.identity["authorities"] = ["coow", "cpow", "stor"]
         self.other = foreign_funding
@@ -79,6 +80,8 @@ class FinancialBroker(Broker):
             self.positions.append(position("ETHUSDT", qty="2", average="15", margin="15", fee="0.01", funding="-0.20"))
             self.bill_rows.append(bill("511", "contract_settle_fee", "ETHUSDT", "-0.20", "0"))
             cash -= D("0.20")
+        for row in self.bill_rows:
+            row["cTime"] = str(int(self.event_at.timestamp() * 1000))
         self.adjust_wallet(str(cash))
 
     def transport(self, packet):
@@ -90,16 +93,17 @@ class FinancialBroker(Broker):
         target = dict(packet.parameters)
         if packet.path == DETAIL:
             assert target["clientOid"] == self.order.client_oid
+            timestamp = str(int(self.event_at.timestamp() * 1000))
             if self.zero:
-                return detail(self.order, self.clock)
-            return detail(self.order, self.clock, state="filled" if D(self.fill_quantity) == self.order.quantity else "canceled",
+                return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp)
+            return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp, state="filled" if D(self.fill_quantity) == self.order.quantity else "canceled",
                           baseVolume=self.fill_quantity, quoteVolume=self.quote, priceAvg=self.fill_price, fee=self.fee)
         cursor = target.get("idLessThan")
         if packet.path == FILLS:
             assert target["orderId"] == "71234567890"
             fill = dict(tradeId="228", symbol=self.order.symbol, side=self.order.side, orderId=target["orderId"],
                         baseVolume=self.fill_quantity, price=self.fill_price, quoteVolume=self.quote, profit=self.pnl,
-                        posMode="one_way_mode", cTime=str(int(AT.timestamp() * 1000)),
+                        posMode="one_way_mode", cTime=str(int(self.event_at.timestamp() * 1000)),
                         feeDetail=[dict(deduction="no", feeCoin="USDT", totalFee=self.fee)])
             data = dict(fillList=None if cursor else [fill], endId=None if cursor else "228")
         else:
