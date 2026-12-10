@@ -9,9 +9,11 @@ import pytest
 from investalo_bitget.futures_demo_signals import milliseconds
 from investalo_bitget.futures_demo_warmup import LiveWarmupSource
 from investalo_bitget.futures_live_account import LiveCohortExpired, LiveTradingKeyAccountClient
+from investalo_bitget.futures_live_order import LiveMarketLimits
 from investalo_bitget.signing import Credentials
 from investalo_bitget.transport import ReadResponse
 from investalo_credential_store.demo_h1_market import LiveH1MarketSource, TARGETS, UNIVERSE
+from investalo_workers.bitget_live_admission import live_first_stage_notional, live_first_stage_size
 from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
 
 from test_futures_demo_signals import rows
@@ -76,13 +78,34 @@ def test_capital_change_during_account_capture_blocks_the_observation():
         worker.observe(symbols=SELECTED, basket_limit=3)
 
 
-@pytest.mark.parametrize("blocked", [True, False])
-def test_expired_multicontract_read_can_only_report_confirmed_global_blockers(blocked):
+@pytest.mark.parametrize("grant", ["0", ""])
+def test_80_usdt_cannot_fund_first_stage_at_broker_minimum(grant):
+    terms = LiveSetup("ready", UUID(int=4), 1, 1, D("5000"), 1)
+    broker, worker = observer(iter([terms, terms]), manual=False)
+    broker.wallet.update(available="80", isolatedMaxAvailable="80", grant=grant)
+    result = worker.observe(symbols=SELECTED, basket_limit=3)
+    reasons = (("wallet_margin_unconfirmed",) if grant == "" else ()) + ("first_stage_below_broker_minimum",)
+    assert result.state == "account_blocked" and result.accepted_contracts == ()
+    assert result.contract_blockers == tuple((asset, reasons) for asset in SELECTED)
+
+
+def test_first_stage_applies_native_quantity_grid_and_market_cap():
+    limits = LiveMarketLimits("BTCUSDT", D("0.01"), D("0.01"), D("5"), D("0.20"))
+    assert live_first_stage_notional(D("26.66666666")) == D("4.69013854")
+    assert live_first_stage_size(D("30"), D("101"), limits) == (D("0.05"), None)
+    assert live_first_stage_size(D("30"), D("99"), limits) == (None, "first_stage_below_broker_minimum")
+    assert live_first_stage_size(D("130"), D("100"), limits) == (None, "first_stage_above_broker_maximum")
+
+
+@pytest.mark.parametrize("blocked,low_margin", [(True, False), (False, False), (False, True)])
+def test_expired_multicontract_read_can_only_report_confirmed_global_blockers(blocked, low_margin):
     terms = LiveSetup("ready", UUID(int=4), 1, 1, D("5000"), 1)
     broker, worker = observer(iter([terms, terms]), manual=False)
     if blocked:
         broker.config.update(posMode="hedge_mode", isolatedLongLever=10)
         broker.wallet["grant"] = ""
+    if low_margin:
+        broker.wallet.update(available="80", isolatedMaxAvailable="80")
     original = worker.account_client
 
     def expired(*_args, **_kwargs):
@@ -99,6 +122,10 @@ def test_expired_multicontract_read_can_only_report_confirmed_global_blockers(bl
         assert result.state == "account_blocked" and result.accepted_contracts == ()
         assert result.contract_blockers == tuple(
             (asset, ("unsupported_contract_mode", "wallet_margin_unconfirmed")) for asset in SELECTED)
+    elif low_margin:
+        result = worker.observe(symbols=SELECTED, basket_limit=3)
+        assert result.state == "account_blocked" and result.accepted_contracts == ()
+        assert result.contract_blockers == tuple((asset, ("first_stage_below_broker_minimum",)) for asset in SELECTED)
     else:
         with pytest.raises(LiveCohortExpired):
             worker.observe(symbols=SELECTED, basket_limit=3)

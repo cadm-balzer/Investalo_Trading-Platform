@@ -4,12 +4,16 @@ from datetime import datetime
 from decimal import Decimal
 
 from investalo_bitget.futures_live_account import LiveAccountCohort
+from investalo_bitget.futures_live_order import LiveMarketLimits
 from investalo_trading.bitget_live_capital import LiveBasketReservation, QUANTUM, new_live_basket_budget
 from investalo_trading.futures_broker_margin import native_average_matches
+from investalo_trading.futures_capital_research import basket_stage_capitals
 from investalo_trading.models import floor_step, precise
 
 ZERO = Decimal(0)
 TWO = Decimal(2)
+NATIVE_COST_DIVISOR = Decimal("1.01")
+NATIVE_ENTRY_PRICE_FACTOR = Decimal("1.0005")
 
 
 @dataclass(frozen=True)
@@ -90,11 +94,38 @@ def assess_live_admission(
         return LiveAdmission((), None, cohort.expires_at)
     if capital is None:
         return LiveAdmission(("capital_unset",), None, cohort.expires_at)
-    free_margin = floor_step(min(wallet.available, wallet.isolated_max_available), QUANTUM)
-    budget = new_live_basket_budget(approved_capital=capital, broker_available=free_margin,
-                                    basket_limit=basket_limit,
-                                    reservations=tuple(basket.reservation for basket in owned))
+    budget = live_wallet_budget(wallet, capital=capital, basket_limit=basket_limit,
+                                reservations=tuple(basket.reservation for basket in owned))
     return LiveAdmission((), budget, cohort.expires_at)
+
+
+@precise
+def live_wallet_budget(wallet, *, capital, basket_limit, reservations=()):
+    """Budget ceiling; startup diagnostics may show an optimistic ceiling with unconfirmed credit."""
+    if capital is None or wallet.available is None or wallet.isolated_max_available is None:
+        return None
+    free_margin = floor_step(max(ZERO, min(wallet.available, wallet.isolated_max_available)), QUANTUM)
+    return new_live_basket_budget(approved_capital=capital, broker_available=free_margin,
+                                  basket_limit=basket_limit, reservations=reservations)
+
+
+@precise
+def live_first_stage_notional(capital):
+    """Own margin of stage one at 2× before native quantity rounding."""
+    principal = floor_step(capital / NATIVE_COST_DIVISOR, QUANTUM)
+    return basket_stage_capitals(principal, QUANTUM)[0] * TWO
+
+
+@precise
+def live_first_stage_size(capital, ask, limits):
+    if type(limits) is not LiveMarketLimits or type(ask) is not Decimal or not ask.is_finite() or ask <= ZERO:
+        raise ValueError("native ask and same contract limits required")
+    quantity = floor_step(live_first_stage_notional(capital) / (ask * NATIVE_ENTRY_PRICE_FACTOR), limits.quantity_step)
+    if quantity < limits.minimum_quantity or quantity * ask < limits.minimum_notional:
+        return None, "first_stage_below_broker_minimum"
+    if quantity > limits.market_maximum:
+        return None, "first_stage_above_broker_maximum"
+    return quantity, None
 
 
 def wallet_margin_confirmed(wallet):
