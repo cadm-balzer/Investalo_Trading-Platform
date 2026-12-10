@@ -7,7 +7,9 @@ from threading import RLock
 
 from investalo_bitget.futures_live_account import LiveAccountCohort
 from investalo_bitget.futures_live_order import LiveOrderCommand, LiveOrderScope, canonical, digest, observe_order, sign_order
+from investalo_bitget.futures_live_settlement import LiveMoneyBaseline, LiveMoneyCancellation, LiveSettlement
 from investalo_trading.futures_replay_journal import JournalCommitUnknown, _json, _open, _sha
+from investalo_trading.models import precise
 
 SCHEMA = "investalo-bitget-live-attempts/1"
 MAX_BYTES = 4 * 1024 * 1024
@@ -49,6 +51,9 @@ class LiveOrderOutbox:
         self._handle, self._scope, self._key = handle, scope, key
         self._head, self._sequence, self._commands = "0" * 64, 0, set()
         self._pending, self._unknown = None, False
+        self._baseline = None
+        self._settlements = []
+        self._native_orders, self._funding = set(), set()
         self._pid, self._lock = os.getpid(), RLock()
 
     def _guard(self):
@@ -107,21 +112,33 @@ class LiveOrderOutbox:
             elif event["kind"] == "attempt":
                 command = LiveOrderCommand.from_record(event["command"])
                 self._check_attempt(command)
-                if set(event) != {"kind", "command", "authority_sha256", "attempted_at"}:
+                fields = {"kind", "command", "authority_sha256", "attempted_at"}
+                if set(event) not in (fields, fields | {"money_baseline"}):
                     raise ValueError("invalid Echtgeld attempt")
                 _sha(event["authority_sha256"])
                 self._attempted_at = datetime.fromisoformat(event["attempted_at"])
                 if self._attempted_at >= command.expires_at or self._attempted_at.isoformat() != event["attempted_at"]:
                     raise ValueError("Echtgeld attempt clock mismatch")
+                self._baseline = LiveMoneyBaseline.from_record(event["money_baseline"]) if "money_baseline" in event else None
+                if self._baseline is not None:
+                    self._baseline.check(command, self._attempted_at)
                 self._pending = command
                 self._commands.add(command.command_id)
             elif event["kind"] == "cancel_unfilled":
-                if (self._pending is None or event.get("command_id") != self._pending.command_id
+                if (self._pending is None or self._baseline is not None or event.get("command_id") != self._pending.command_id
                         or set(event) != {"kind", "command_id", "order_sha256", "account_sha256"}):
                     raise ValueError("invalid Echtgeld cancellation")
                 _sha(event["order_sha256"])
                 _sha(event["account_sha256"])
                 self._pending = None
+            elif event["kind"] in ("settle_fill", "settle_empty"):
+                if (self._pending is None or event.get("command_id") != self._pending.command_id
+                        or set(event) != {"kind", "command_id", "settlement"}):
+                    raise ValueError("invalid Echtgeld settlement")
+                settlement = (LiveSettlement.from_record(event["settlement"]) if event["kind"] == "settle_fill"
+                              else LiveMoneyCancellation(**event["settlement"]))
+                self._check_settlement(settlement)
+                self._apply_settlement(settlement)
             else:
                 raise ValueError("unknown Echtgeld journal event")
             self._head, self._sequence = row["mac"], self._sequence + 1
@@ -140,12 +157,34 @@ class LiveOrderOutbox:
         self._guard()
         return self._pending
 
+    @property
+    def scope(self):
+        self._guard()
+        return self._scope
+
+    @property
+    def settlements(self):
+        with self._lock:
+            self._guard()
+            return tuple(self._settlements)
+
+    @precise
+    def trade_rows(self, *, offset=0, limit=100):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("bounded live journal batch required")
+        return tuple(dict(native_order_digest=result.native_order_digest, symbol=command.symbol, side=command.side,
+                          executed_at=result.executed_at.isoformat(), quantity=format(result.quantity, "f"),
+                          price=format(result.quote / result.quantity, "f"), fee=format(result.fee, "f"),
+                          realized_pnl=format(result.realized_pnl, "f") if command.side == "sell" else None,
+                          cycle=result.cycle, closes_cycle=command.side == "sell" and result.remaining_quantity == 0)
+                      for command, result in self.settlements[offset:offset + limit])
+
     def _check_attempt(self, command):
         if (type(command) is not LiveOrderCommand or command.scope != self._scope
                 or command.command_id in self._commands or self._pending is not None):
             raise ValueError("live order must reconcile original attempt before dispatch")
 
-    def dispatch(self, command, *, authorize, lease, transport, clock):
+    def dispatch(self, command, *, authorize, lease, transport, clock, money_baseline=None):
         """The caller supplies current broker and durable user consent checks.
 
         An unknown outcome after fsync is never retried. This port has no installed
@@ -159,8 +198,15 @@ class LiveOrderOutbox:
             self._check_attempt(command)
             now = clock()
             sign_order(command, lease, at=now)
-            self._write({"kind": "attempt", "command": command.record(), "authority_sha256": approval,
-                         "attempted_at": now.isoformat()})
+            event = {"kind": "attempt", "command": command.record(), "authority_sha256": approval,
+                     "attempted_at": now.isoformat()}
+            if money_baseline is not None:
+                if type(money_baseline) is not LiveMoneyBaseline:
+                    raise ValueError("live money baseline required")
+                money_baseline.check(command, now)
+                event["money_baseline"] = money_baseline.record()
+            self._write(event)
+            self._baseline = money_baseline
             self._pending, self._attempted_at = command, now
             self._commands.add(command.command_id)
             if authorize(command) != approval:
@@ -189,9 +235,55 @@ class LiveOrderOutbox:
             return client.recover_executions(owner, binding, command, attempted_at=self._attempted_at,
                                              price_tick=price_tick)
 
+    def _check_settlement(self, result):
+        if (self._pending is None or self._baseline is None
+                or type(result) not in (LiveSettlement, LiveMoneyCancellation)):
+            raise ValueError("original unsettled live money attempt required")
+        result.check(self._pending, self._attempted_at)
+        if type(result) is LiveSettlement and result.cycle != self._baseline.cycle:
+            raise ValueError("live settlement changed the original basket cycle")
+        _sha(result.native_order_digest)
+        _sha(result.source_sha256)
+        funding = result.account_funding if type(result) is LiveSettlement else ()
+        bills = {bill for bill, _, _ in funding}
+        for bill in bills:
+            _sha(bill)
+        if (result.native_order_digest in self._native_orders or bills & self._funding
+                or len(bills) != len(funding)):
+            raise ValueError("live financial evidence was already booked")
+
+    def _apply_settlement(self, result):
+        self._native_orders.add(result.native_order_digest)
+        if type(result) is LiveSettlement:
+            self._settlements.append((self._pending, result))
+            self._funding.update(bill for bill, _, _ in result.account_funding)
+        self._pending, self._baseline = None, None
+
+    def settle_money(self, *, client, owner, binding):
+        """Recover and book the original confirmed cash/margin changes once."""
+        from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
+
+        with self._lock:
+            command = self.pending
+            if command is None or self._baseline is None or type(client) is not LiveOrderRecoveryClient:
+                raise ValueError("original live money attempt and recovery client required")
+            settlement = client.recover_money(owner, binding, command, self._baseline, attempted_at=self._attempted_at)
+            if settlement is None:
+                return None
+            self._check_settlement(settlement)
+            if type(settlement) is LiveSettlement:
+                event = {"kind": "settle_fill", "settlement": settlement.record()}
+            else:
+                event = {"kind": "settle_empty", "settlement": vars(settlement)}
+            self._write({**event, "command_id": command.command_id})
+            self._apply_settlement(settlement)
+            return settlement
+
     def cancel_unfilled(self, *, lease, transport, capture, binding, clock):
         """Release only a native zero-fill cancellation with a later matching account cohort."""
         with self._lock:
+            if self._baseline is not None:
+                raise ValueError("live money attempt requires financial cancellation evidence")
             observed = self.recover(lease=lease, transport=transport, clock=clock)
             command = self.pending
             if observed.state != "canceled" or observed.quantity or observed.fee is None or observed.fee:

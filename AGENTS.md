@@ -6,6 +6,15 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 10.12.2026: locally verified Bitget live monetary recovery records the
+  native before-image before POST. Restored attempts read original detail,
+  fills, USDT wallet, positions and complete bills with GETs. The settlement
+  records confirmed margin, fees, realized PnL and native account funding
+  once. Migration 028 and the separate worker-bound journal writer are
+  tested in isolated PostgreSQL. Production continues with the read-only
+  H1 observer. The actual dedicated Start/Pause path, operative H1 worker
+  and first real order approval remain open. See docs/bitget-live-trading-core.md.
+
 - 10.12.2026: Bitget pilot direct Futures Read-Write key setup active
   (PR149, de57b0f, migration 026). Verified private mTLS and unauthenticated
   Passkey boundaries. Production H1 observation is also active (PR150,
