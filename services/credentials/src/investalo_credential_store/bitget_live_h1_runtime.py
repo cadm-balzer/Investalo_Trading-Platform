@@ -19,6 +19,7 @@ from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
 from investalo_bitget.transport import HTTPSReadTransport
 from investalo_credentials import KEKRing
 from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
+from investalo_workers.bitget_live_h1_reconciliation import LiveH1Reconciliation
 
 from .bitget_live_read_runtime import ROOT, LOGIN, KEY_VERSION, PG_CA, _configuration
 from .bitget_payload import decode_credentials
@@ -38,10 +39,12 @@ def clock():
 
 
 class LiveH1Runtime:
-    def __init__(self):
+    def __init__(self, *, outbox=None, publish_connect=None):
         if (os.geteuid() != 10003 or os.getenv("BITGET_LIVE_H1_OBSERVER") != "1"
                 or any(name.startswith("PG") for name in os.environ)):
             raise ValueError("private live H1 observer disabled")
+        if publish_connect is not None and outbox is None:
+            raise ValueError("a restored live outbox is required to publish trades")
         index = STATE.lstat()
         if STATE.is_symlink() or index.st_uid != 10003 or index.st_mode & 0o7777 != 0o700:
             raise ValueError("private live observation directory required")
@@ -57,8 +60,13 @@ class LiveH1Runtime:
                                expected_login_role=LOGIN)
         self.store = FuturesCredentialStore(context, KEKRing(((KEY_VERSION, key),), active_version=KEY_VERSION),
                                             connect=self.connect, account=self.account)
+        reconciliation = None
+        if outbox is not None:
+            reconciliation = LiveH1Reconciliation(account_id=self.account, outbox=outbox,
+                read_setup=self.read_setup, account_client=self.account_client, publish_connect=publish_connect)
         self.observer = LiveH1Observer(warmup=LiveWarmupSource(), market=LiveH1MarketSource(),
-                                       read_setup=self.read_setup, account_client=self.account_client, clock=clock)
+                                       read_setup=self.read_setup, account_client=self.account_client, clock=clock,
+                                       reconciliation=reconciliation)
         self.read_setup()
 
     @staticmethod

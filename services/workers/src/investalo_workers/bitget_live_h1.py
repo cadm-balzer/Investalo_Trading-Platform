@@ -15,6 +15,7 @@ from .bitget_live_admission import (
     assess_live_admission, live_first_stage_notional, live_first_stage_size, live_wallet_budget,
     wallet_margin_confirmed,
 )
+from .bitget_live_h1_reconciliation import LiveH1Reconciliation
 
 SIGNAL_TTL = timedelta(seconds=30)
 
@@ -40,9 +41,12 @@ class LiveH1Observation:
 
 
 class LiveH1Observer:
-    def __init__(self, *, warmup, market, read_setup, account_client, clock):
+    def __init__(self, *, warmup, market, read_setup, account_client, clock, reconciliation=None):
+        if reconciliation is not None and type(reconciliation) is not LiveH1Reconciliation:
+            raise ValueError("scoped live H1 reconciliation required")
         self.warmup, self.market = warmup, market
         self.read_setup, self.account_client, self.clock = read_setup, account_client, clock
+        self.reconciliation = reconciliation
         self._window = None
         self._signals = ()
 
@@ -67,6 +71,8 @@ class LiveH1Observer:
                 or len(set(symbols)) != len(symbols) or any(symbol not in SYMBOLS for symbol in symbols)
                 or type(basket_limit) is not int or not 3 <= basket_limit <= len(SYMBOLS)):
             raise ValueError("explicit live candidate set and basket limit required")
+        if self.reconciliation is not None:
+            self.reconciliation.restore_activity()
         hour = boundary(self.clock())
         window = self.warmup.collect(symbols, hour)
         signals = self._initial_signals(window)
@@ -121,8 +127,12 @@ class LiveH1Observer:
         accepted = []
         now = self.clock()
         for cohort in cohorts:
-            admission = assess_live_admission(cohort, binding=binding, now=now, capital=setup.capital,
-                                              basket_limit=basket_limit, owned=(), unresolved_order=False)
+            if self.reconciliation is None:
+                admission = assess_live_admission(cohort, binding=binding, now=now, capital=setup.capital,
+                                                  basket_limit=basket_limit, owned=(), unresolved_order=False)
+            else:
+                admission = self.reconciliation.assess_admission(cohort, setup=setup, binding=binding, now=now,
+                                                                  basket_limit=basket_limit)
             symbol = cohort.contract.symbol
             if admission.blockers:
                 blockers.append((symbol, admission.blockers + minimum_blocker(cohort.wallet, symbol)))

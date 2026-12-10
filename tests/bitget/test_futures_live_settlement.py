@@ -1,7 +1,11 @@
 """Financial recovery through signed GETs and the actual private outbox."""
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 import json
+from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 
@@ -11,6 +15,8 @@ from investalo_bitget.futures_live_settlement import LiveMoneyBaseline, LiveMone
 from investalo_bitget.futures_live_targets import BILLS, DETAIL, FILLS
 from investalo_bitget.signing import Credentials
 from investalo_bitget.transport import ReadResponse
+from investalo_workers.bitget_live_h1 import LiveH1Observer, LiveSetup
+from investalo_workers.bitget_live_h1_reconciliation import LiveH1Reconciliation
 from investalo_workers.bitget_live_outbox import LiveOrderOutbox
 
 from test_futures_live_account import AT, BINDING, Broker, OWNER
@@ -233,3 +239,69 @@ def test_restored_basket_reserves_its_frozen_capital_and_other_contracts_stay_in
         assert admit(restored, "SOLUSDT").new_basket_capital == D("1225")
         broker.positions[0].update(total="0.02", available="0.02")
         assert admit(restored, "SOLUSDT").blockers == ("owned_position_drift",)
+
+
+def test_h1_recovery_blocks_commit_if_key_changes_during_original_gets(tmp_path):
+    order = buy()
+    broker = FinancialBroker(order)
+    path = tmp_path / "live.jsonl"
+    original = attempted(path, order, broker, cycle=1)
+    broker.wait(2)
+    broker.clear_or_fill()
+    setup = LiveSetup("ready", UUID(SCOPE.trading_connection_id), 1, 1, D("50"), 1)
+    readings = iter((setup, setup, replace(setup, credential_revision=2, storage_version=2)))
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=original) as journal:
+        recovery = LiveH1Reconciliation(account_id=UUID(SCOPE.account_id), outbox=journal,
+            read_setup=readings.__next__, account_client=lambda _: (broker.client(), BINDING))
+        with pytest.raises(ValueError, match="key changed during live order recovery"):
+            recovery.restore_activity()
+        assert journal.receipt == original and journal.pending == order and journal.trade_rows() == ()
+    assert any(packet.path == DETAIL for packet in broker.requests)
+    assert all(packet.method == "GET" for packet in broker.requests)
+
+
+def test_h1_recovery_republishes_committed_fills_after_lost_database_ack(tmp_path):
+    order = buy()
+    broker = FinancialBroker(order)
+    path = tmp_path / "live.jsonl"
+    original = attempted(path, order, broker, cycle=1)
+    broker.wait(2)
+    broker.clear_or_fill()
+    setup = LiveSetup("paused", UUID(SCOPE.trading_connection_id), 1, 1, D("35"), 2)
+    writes = []
+
+    def write(sql, params):
+        account, connection, rows = params
+        assert sql.startswith("SELECT platform.record_bitget_live_trade_fills(")
+        assert (str(account), str(connection)) == (SCOPE.account_id, SCOPE.trading_connection_id)
+        writes.append(tuple(rows.obj))
+        return SimpleNamespace(fetchone=lambda: (len(rows.obj),))
+
+    @contextmanager
+    def publish_connection():
+        yield SimpleNamespace(execute=write)
+        if len(writes) == 1:
+            raise OSError("database commit acknowledgement lost")
+
+    def recover(journal, client):
+        return LiveH1Reconciliation(account_id=UUID(SCOPE.account_id), outbox=journal,
+            read_setup=lambda: setup, account_client=client, publish_connect=publish_connection)
+
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=original) as journal:
+        restored = recover(journal, lambda _: (broker.client(), BINDING))
+        warmup = SimpleNamespace(collect=lambda *_: pytest.fail("recover existing order before consulting H1 market"))
+        observer = LiveH1Observer(warmup=warmup, market=None, read_setup=lambda: setup,
+                                  account_client=restored.account_client, clock=lambda: broker.clock,
+                                  reconciliation=restored)
+        with pytest.raises(OSError, match="commit acknowledgement lost"):
+            observer.observe(symbols=("BTCUSDT", "ETHUSDT", "LINKUSDT"), basket_limit=3)
+        assert journal.pending is None and len(journal.trade_rows()) == 1
+        committed = journal.receipt
+    request_count = len(broker.requests)
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=committed) as journal:
+        worker = recover(journal, lambda _: pytest.fail("a settled order never needs another broker request"))
+        worker.restore_activity()
+        worker.restore_activity()
+        assert writes == [journal.trade_rows(), journal.trade_rows()]
+        assert journal.receipt == committed and worker.published == 1
+    assert len(broker.requests) == request_count

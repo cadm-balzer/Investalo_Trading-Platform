@@ -311,7 +311,7 @@ class LiveOrderOutbox:
             self._funding.update(bill for bill, _, _ in result.account_funding)
         self._pending, self._baseline = None, None
 
-    def settle_money(self, *, client, owner, binding):
+    def settle_money(self, *, client, owner, binding, before_commit=None):
         """Recover and book the original confirmed cash/margin changes once."""
         from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
 
@@ -323,6 +323,8 @@ class LiveOrderOutbox:
             if settlement is None:
                 return None
             self._check_settlement(settlement)
+            if before_commit is not None:
+                before_commit()
             if type(settlement) is LiveSettlement:
                 event = {"kind": "settle_fill", "settlement": settlement.record()}
             else:
