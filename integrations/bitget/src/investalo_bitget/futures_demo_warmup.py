@@ -27,6 +27,7 @@ class DemoWarmupWindow:
 
 class DemoWarmupSource:
     source_domain = "bitget-demo-native-warmup/1"
+    collection_seconds = 4.5
 
     def __init__(self, *, fetch=public_demo_signals_get, clock=lambda: datetime.now(timezone.utc)):
         if not callable(fetch) or not callable(clock):
@@ -44,7 +45,7 @@ class DemoWarmupSource:
         try:
             if self.window is not None and (self.window.symbols, self.window.end) == (symbols, end):
                 return self.window  # Original fetched_at/hash retained.
-            deadline = time.monotonic()+4.5
+            deadline = time.monotonic() + self.collection_seconds
             def one(pair):
                 symbol, kind = pair
                 with self.pacing:
@@ -90,6 +91,7 @@ class LiveWarmupSource(DemoWarmupSource):
     """Collect the same complete H1 windows from the production Futures market."""
 
     source_domain = "bitget-live-native-warmup/1"
+    collection_seconds = 12.0
 
     def __init__(self, *, fetch=public_live_signals_get, clock=lambda: datetime.now(timezone.utc)):
         super().__init__(fetch=fetch, clock=clock)
