@@ -1,3 +1,5 @@
+import { formatLiveCapital } from "@/lib/bitget-live-capital-contract";
+import { readBitgetLiveSettings } from "@/lib/bitget-live-settings-server";
 import Link from "next/link";
 import { LogoutButton } from "./logout-button";
 import { getSession, type Session } from "@/lib/auth";
@@ -129,6 +131,7 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
   const session = await getSession();
   if (!session) return <Login />;
   let data: Overview | null = null;
+  let live: Awaited<ReturnType<typeof readBitgetLiveSettings>> | undefined;
   let datasets: Dataset[] | null = null;
   let paper: PaperStatus | null = null;
   let recovery: RecoveryStatus | null = null;
@@ -155,6 +158,12 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
   } catch (error) {
     data = null;
     if (error instanceof BackendError && [401, 403].includes(error.status)) return <Login expired />;
+  }
+  if (section === "portfolio" && data) {
+    try { live = await readBitgetLiveSettings(session); }
+    catch (error) {
+      if (error instanceof BackendError && error.status === 401) return <Login expired />;
+    }
   }
   if (paperPreview && data) {
     try { paper = parsePaperStatus(await apiRequest<unknown>(session, "/v1/paper-status"), session.tenantId); }
@@ -248,8 +257,15 @@ export async function DashboardPage({ section }: { section: DashboardSection }) 
           <div className="section-heading"><h2>Gespeicherte Positionen</h2><span className="count">{data.positions.length}</span></div>
           <Positions data={data} />
         </section>}
-        <section className="panel"><div className="section-heading"><h2>Echtgeldhandel</h2><span className="badge neutral">GESPERRT</span></div>
-          <p className="panel-intro">Echtgeldkonten benötigen eine separate Freigabe.</p>
+        <section className="panel">
+          <div className="section-heading"><h2>Bitget Echtgeldhandel</h2><span className="badge neutral">
+            {live?.metadata.connection?.status === "active" ? "LESEZUGANG HINTERLEGT" : "EINRICHTUNG"}
+          </span></div>
+          {live ? <p className="panel-intro">Cockpit-Handelskapital für neue Baskets {live.capital.capital_usdt === null
+            ? "noch offen" : `${formatLiveCapital(live.capital.capital_usdt)} USDT`}.</p>
+            : live === undefined && <p role="status">Die Echtgelddaten konnten nicht geladen werden.</p>}
+          <p className="panel-intro">Die automatische Orderausführung erhält eine separate Freigabe.</p>
+          <Link href="/account/settings/crypto/live" className="button secondary">Echtgeldeinstellungen</Link>
         </section>
       </>}
       {section === "journal" && <section className="panel"><div className="section-heading"><h2>Dein Tradingjournal</h2><span className="count">{data.journal.length} Ereignisse</span></div><Journal data={data} /></section>}

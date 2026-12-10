@@ -1,5 +1,14 @@
 # Offenes Backlog
 
+## Bitget Echtgeld vor FTMO
+
+Die [Leseanbindung und Kapitalmaske](bitget-live-read.md) sind für die
+Pilotinstallation vorbereitet. Offen sind die Abnahme mit dem eigenen
+Leseschlüssel, laufende Kapital- und Positionsabfragen, der separate
+Echtgeld-Worker mit eigenem Journal, Start/Pause und der Abgleich der
+konkreten ersten Echtgeldorder. Die Positionszuordnung muss bei manuellen
+Trades im selben Futures-Konto belastbar bleiben.
+
 IP-009: [Admin-SMTP/E-Mail-Bestätigung](admin-email-settings.md) ist ausgerollt.
 SMTP-Login/Codeprüfung abgeschlossen; erstes Ticket tatsächlich ausgestellt
 und SMTP-Handoff bestätigt. Nutzer bestätigt erfolgreiche Passkeyregistrierung.

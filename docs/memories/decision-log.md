@@ -1,5 +1,15 @@
 # Entscheidungsprotokoll
 
+## Bitget-Echtgeldkapital pro Nutzer · 09.12.2026
+
+Der Nutzer setzt in USDT ein eigenes Cockpit-Limit für neue CBT-Baskets.
+Bereits laufende Baskets behalten ihre vollständige Reservierung. Sinkt
+das Limit darunter, beträgt das Budget für zusätzliche Baskets 0 USDT.
+Die Berechnung zieht auch offene Eröffnungsversuche und die von aktuellen
+Baskets noch benötigte freie Margin ab. Der erste installierbare Schritt
+verbindet den Echtgeld-Leseschlüssel per Passkey mit der USDT-M-Walletprüfung.
+[Echtgeld-Pilotstand](../bitget-live-read.md).
+
 ## Demo und Echtgeld im Cockpit · 07.12.2026
 
 Der Nutzer beendet Paper Trading als Produktmodus. Demo und Echtgeld

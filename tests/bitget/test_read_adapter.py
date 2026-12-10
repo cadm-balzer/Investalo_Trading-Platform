@@ -428,5 +428,22 @@ class HTTPTests(RejectMixin, unittest.TestCase):
             self.rejected(ErrorCode.RESPONSE_TOO_LARGE, lambda: HTTPSReadTransport()(self.request()))
 
 
+class LiveFuturesBindingTests(RejectMixin, unittest.TestCase):
+    def test_read_only_live_wallet_requires_the_exact_provisioned_identity_and_ip(self):
+        fixture = Fixture(response(identity()), response([{"marginCoin": "USDT", "accountEquity": "10000",
+                                                           "available": "9123.45", "assetMode": "single"}]))
+        wallet = fixture.client().read_bound_usdt_futures(OWNER, binding())
+        self.assertEqual(wallet.accounts[0].available, Decimal("9123.45"))
+        self.assertEqual([(call.method, call.path, call.parameters) for call in fixture.calls],
+                         [("GET", INFO_PATH, ()), ("GET", FUTURES_PATH, (("productType", "USDT-FUTURES"),))])
+        self.assertTrue(all("paptrading" not in call.headers for call in fixture.calls))
+        for changes, code in (({"ips": IP + ",192.0.2.11"}, ErrorCode.IP_MISMATCH),
+                              ({"userId": "654321"}, ErrorCode.UID_MISMATCH),
+                              ({"authorities": ["cpow"]}, ErrorCode.PERMISSION_REJECTED)):
+            fixture = Fixture(response(identity(**changes)))
+            self.rejected(code, lambda: fixture.client().read_bound_usdt_futures(OWNER, binding()))
+            self.assertEqual(len(fixture.calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
