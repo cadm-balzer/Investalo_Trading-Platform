@@ -132,6 +132,15 @@ def test_live_onboarding_proves_usdt_futures_before_write(credential_database, t
             "data": [{"marginCoin": "USDT", "accountEquity": "10000", "available": available}]}).encode())
 
     body = request(f, "register")
+    identity.patch = {"authorities": ["coow", "cpow", "stor"]}
+    writable = issue(f, "register", body)
+    _, service = services(f, ring, broker, writable, require_usdt_futures=True)
+    denied("read_only_permissions_required", lambda: service.apply("register", token=token(writable), body=body))
+    assert calls == [INFO_PATH]
+    assert state(f, writable) == ("consumed", None)
+    assert completion(writable) == ["failed"]
+    identity.patch = {}
+
     rejected = issue(f, "register", body)
     _, service = services(f, ring, broker, rejected, require_usdt_futures=True)
     denied("broker_rejected", lambda: service.apply("register", token=token(rejected), body=body))
@@ -144,7 +153,7 @@ def test_live_onboarding_proves_usdt_futures_before_write(credential_database, t
     result = service.apply("register", token=token(approved), body=body)
     assert result.credential_revision == 1
     assert store.read(result.connection_id).snapshot.binding.broker_uid == identity.uid
-    assert calls == [INFO_PATH, FUTURES_PATH, INFO_PATH, FUTURES_PATH]
+    assert calls == [INFO_PATH, INFO_PATH, FUTURES_PATH, INFO_PATH, FUTURES_PATH]
 
 
 def test_roundtrip_restart_replace_and_paused_keyless_revoke(credential_database, tmp_path):

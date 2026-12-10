@@ -1,3 +1,4 @@
+import { ReadOnlyPermissionsRequired } from "../src/lib/credential-read-only-error.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import test from "node:test";
@@ -351,4 +352,12 @@ test("private data fields in ports and invalid provider/admission configuration 
     { perSession: 0 }, { perSession: 9 }, { capacity: 1, perSession: 2 }, { secret: TRIPLE.secret }]) {
     assert.throws(() => createPasskeyCredentialBrowserFlow({ ...base, ...change } as never), rejected);
   }
+});
+
+test("the known permissions refusal survives the private flow and consumes its continuation", async () => {
+  const x = fixture(), { granted, body } = await x.proved();
+  x.state.hooks.set("execute", () => { throw new ReadOnlyPermissionsRequired(); });
+  await assert.rejects(x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT), ReadOnlyPermissionsRequired);
+  await assert.rejects(x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT), rejected);
+  assert.equal(x.state.executed, 1);
 });

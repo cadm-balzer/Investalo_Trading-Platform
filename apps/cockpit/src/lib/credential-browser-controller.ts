@@ -1,4 +1,5 @@
 /** Ephemeral page controller; private bodies never enter public snapshots. */
+import { READ_ONLY_PERMISSIONS_MESSAGE, ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import type { CredentialAction } from "./credential-action-contracts.ts";
 import { buildBrowserCredentialBody, parseBrowserCredentialTriple, type CredentialTriple } from "./credential-browser-body.ts";
 import {
@@ -46,10 +47,10 @@ export class CredentialBrowserController {
     this.#body = null; this.#start = null; this.#grant = null;
   }
   #live(generation: number): boolean { return !this.#disposed && generation === this.#generation; }
-  #failure(generation: number) {
+  #failure(generation: number, message = this.#attempted ? uncertain : rejected) {
     if (!this.#live(generation)) return;
     this.#clear();
-    this.#publish({ phase: "failed", busy: false, message: this.#attempted ? uncertain : rejected, preview: null, result: null });
+    this.#publish({ phase: "failed", busy: false, message, preview: null, result: null });
   }
   #begin(): { generation: number; signal: AbortSignal } {
     this.#abort = new AbortController();
@@ -107,8 +108,9 @@ export class CredentialBrowserController {
       this.#clear();
       this.#publish({ phase: "complete", busy: false, message: "Die ausgewählte Kontoänderung wurde bestätigt.",
         preview: null, result: parsed });
-    } catch { this.#failure(generation); }
-    finally { body = null; }
+    } catch (error) {
+      this.#failure(generation, error instanceof ReadOnlyPermissionsRequired ? READ_ONLY_PERMISSIONS_MESSAGE : uncertain);
+    } finally { body = null; }
   }
   abandon() {
     if (this.#disposed) return;

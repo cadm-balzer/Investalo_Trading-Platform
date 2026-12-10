@@ -1,4 +1,5 @@
 /** Injected credential HTTP boundary; runtime identities are provisioned separately. */
+import { READ_ONLY_PERMISSIONS_REQUIRED, ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import {
   canonicalUuid, credentialAction, credentialInteger, parseActionTarget,
   type ActionTarget, type CredentialAction,
@@ -193,11 +194,17 @@ export async function handlePasskeyCredentialHttp<P extends CredentialHttpPhase>
     const dispatchSession = await ports.session();
     if (!dispatchSession || !ports.enabled() || dispatchOrigin !== origin) throw failure();
     assertProofSession(bound, dispatchSession, ports.now());
-    const result = await ports.execute(requested, bound);
+    const result = await ports.execute(requested, bound).catch(error => {
+      if (phase === "execute" && error instanceof ReadOnlyPermissionsRequired) return error;
+      throw error;
+    });
     const receiptOrigin = await ports.origin();
     const receiptSession = await ports.session();
     if (!receiptSession || !ports.enabled() || receiptOrigin !== origin) throw failure();
     assertProofSession(bound, receiptSession, ports.now());
+    if (result instanceof ReadOnlyPermissionsRequired) {
+      return Response.json({ error: READ_ONLY_PERMISSIONS_REQUIRED }, { status: 422, headers: HEADERS });
+    }
     return Response.json(projection(phase, result, requested, bound, ports.now()), { headers: HEADERS });
   } catch {
     // An absent response can follow a committed write. Never infer rollback or retry.

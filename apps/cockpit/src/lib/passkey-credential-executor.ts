@@ -4,6 +4,7 @@
  * Mutual TLS authenticates the BFF independently of the opaque action assertion;
  * trusted original context is never reconstructed from that assertion.
  */
+import { isReadOnlyPermissionsError, ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import https from "node:https";
 import { isIP } from "node:net";
 import type { ClientRequest, IncomingMessage } from "node:http";
@@ -73,7 +74,7 @@ function responseLength(response: IncomingMessage): number {
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const length = response.headers["content-length"];
-  if (response.statusCode !== 200 || counts.get("content-type") !== 1 ||
+  if ((response.statusCode !== 200 && response.statusCode !== 422) || counts.get("content-type") !== 1 ||
     counts.get("content-length") !== 1 || response.headers["content-type"] !== "application/json" ||
     counts.has("transfer-encoding") || counts.has("content-encoding") ||
     typeof length !== "string" || !/^[1-9][0-9]{0,3}$/.test(length) ||
@@ -112,11 +113,13 @@ export function createPasskeyCredentialExecutor(config: CredentialExecutorConfig
         return await new Promise<SafeOnboardingResult>((resolve, reject) => {
           let request: ClientRequest | undefined, response: IncomingMessage | undefined;
           let agent: https.Agent | undefined, done = false;
-          const finish = (result?: SafeOnboardingResult) => {
+          const finish = (result?: SafeOnboardingResult | ReadOnlyPermissionsRequired) => {
             if (done) return;
             done = true; clearTimeout(deadline);
             response?.destroy(); request?.destroy(); agent?.destroy();
-            if (result) resolve(result); else reject(failure());
+            if (result instanceof ReadOnlyPermissionsRequired) reject(result);
+            else if (result) resolve(result);
+            else reject(failure());
           };
           // This covers DNS, connection/TLS and a continually dripping response.
           const deadline = setTimeout(() => finish(), timeoutMs);
@@ -152,7 +155,11 @@ export function createPasskeyCredentialExecutor(config: CredentialExecutorConfig
                   if (!received.complete || size !== length) throw failure();
                   live();
                   const wire = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-                  finish(safeResult(parseEnrollmentJson(wire), target));
+                  const result = parseEnrollmentJson(wire);
+                  if (received.statusCode === 422) {
+                    if (target.action === "revoke" || !isReadOnlyPermissionsError(result)) throw failure();
+                    finish(new ReadOnlyPermissionsRequired());
+                  } else finish(safeResult(result, target));
                 } catch { finish(); }
               });
             });
@@ -160,7 +167,10 @@ export function createPasskeyCredentialExecutor(config: CredentialExecutorConfig
             request.end(body);
           } catch { finish(); }
         });
-      } catch { throw failure(); }
+      } catch (error) {
+        if (error instanceof ReadOnlyPermissionsRequired) throw error;
+        throw failure();
+      }
     };
   } catch { throw failure(); }
 }

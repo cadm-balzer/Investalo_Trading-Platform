@@ -42,6 +42,7 @@ _ERROR_STATUS = {
     "authentication_required": 401, "authentication_failed": 401,
     "access_denied": 403, "concurrent_change": 409, "identity_conflict": 409,
     "unavailable": 503, "key_unavailable": 503, "crypto_failure": 503,
+    "read_only_permissions_required": 422,
 }
 
 
