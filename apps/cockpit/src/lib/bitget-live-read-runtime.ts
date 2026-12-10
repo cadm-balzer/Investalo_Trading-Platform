@@ -122,7 +122,7 @@ async function loadRuntime() {
   });
 
   function matches(session: Session) { return session.tenantId === tenantId && session.issuer === config.issuer; }
-  return { accountId, userId, egressIp, matches, flow, check, keyMode };
+  return { accountId, userId, egressIp, matches, flow, check, keyMode } as const;
 }
 
 const runtimeKey = Symbol.for("investalo.bitget-live-read.browser-runtime/1");
