@@ -34,6 +34,7 @@ from .demo_h1_market import LiveH1MarketSource
 from .demo_h1_runtime import atomic
 from .development_runtime import _read
 from .futures_credential_store import FuturesCredentialStore
+from .live_stop_transport import send_live_position_stop
 from .models import StoreContext
 from .passkey_request_assertion import LIVE_FUTURES_KEY_MODE
 
@@ -85,7 +86,7 @@ class LiveH1Runtime:
             self.first_order = LiveH1FirstOrder(observer=self.observer, reconciliation=reconciliation,
                 read_start=self.read_start, read_first_approval=lambda: self.read_first_approval(outbox.scope),
                 lease=self.entry_lease,
-                send=send_live_market_order)
+                send=send_live_market_order, send_stop=send_live_position_stop)
         self.read_setup()
 
     @staticmethod
@@ -153,7 +154,9 @@ class LiveH1Runtime:
                 data = {"state": self.first_order.once()}
         except Exception:
             data = {"state": "observation_unavailable"}
-        armed = self.first_order is not None and data["state"] in ("first_basket_open", "order_reconciliation")
+        armed = self.first_order is not None and data["state"] in (
+            "first_basket_open", "order_reconciliation", "native_stop_active", "native_stop_pending",
+        )
         data.update(schema=STATUS, tenant_id=str(self.owner.tenant_id), account_id=str(self.account),
                     at=clock().isoformat(), execution_enabled=armed)
         payload = json.dumps(data, sort_keys=True, separators=(",", ":"))

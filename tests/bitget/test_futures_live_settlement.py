@@ -96,7 +96,9 @@ class FinancialBroker(Broker):
         self.assert_read(packet)
         target = dict(packet.parameters)
         if packet.path == DETAIL:
-            assert target["clientOid"] == self.order.client_oid
+            assert target == {"productType": "USDT-FUTURES", "symbol": self.order.symbol,
+                              **({"orderId": self.native_order_id} if "orderId" in target
+                                 else {"clientOid": self.order.client_oid})}
             timestamp = str(int(self.event_at.timestamp() * 1000))
             if self.zero:
                 return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp, orderId=self.native_order_id)

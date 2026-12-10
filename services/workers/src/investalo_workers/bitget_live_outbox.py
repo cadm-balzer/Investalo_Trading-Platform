@@ -1,4 +1,5 @@
 """Private crash-safe Echtgeld attempt log. No service, key provider or broker transport."""
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 import hmac
@@ -11,6 +12,7 @@ from investalo_bitget.futures_live_order import LiveOrderCommand, LiveOrderScope
 from investalo_bitget.futures_live_settlement import (
     LiveMoneyBaseline, LiveMoneyCancellation, LiveSettlement, check_live_scope,
 )
+from investalo_bitget.futures_live_stop import LiveNativeStop
 from investalo_trading.bitget_live_capital import LiveBasketReservation
 from investalo_trading.futures_broker_margin import native_average_matches
 from investalo_trading.futures_replay_journal import JournalCommitUnknown, _json, _open, _sha
@@ -63,6 +65,7 @@ class LiveOrderOutbox:
         self._baseline = None
         self._settlements = []
         self._protected = set()
+        self._native_stop = None
         self._native_orders, self._funding = set(), set()
         self._pid, self._lock = os.getpid(), RLock()
 
@@ -153,6 +156,18 @@ class LiveOrderOutbox:
             elif event["kind"] == "lock_add_ons":
                 self._check_protection(event)
                 self._protected.add((event["symbol"], event["cycle"]))
+            elif event["kind"] == "native_stop":
+                if set(event) != {"kind", "stop"}:
+                    raise ValueError("invalid native stop record")
+                stop = LiveNativeStop.from_record(event["stop"])
+                self._check_native_stop(stop)
+                self._native_stop = stop
+            elif event["kind"] == "native_stop_fill":
+                if set(event) != {"kind", "settlement"}:
+                    raise ValueError("invalid native stop fill record")
+                result = LiveSettlement.from_record(event["settlement"])
+                self._check_native_stop_fill(result)
+                self._apply_native_stop_fill(result)
             else:
                 raise ValueError("unknown Echtgeld journal event")
             self._head, self._sequence = row["mac"], self._sequence + 1
@@ -220,8 +235,76 @@ class LiveOrderOutbox:
             self._guard()
             return (symbol, cycle) in self._protected
 
+    @property
+    def native_stop(self):
+        with self._lock:
+            self._guard()
+            return self._native_stop
+
+    def _check_native_stop(self, stop):
+        if type(stop) is not LiveNativeStop or stop.command.scope != self._scope or self._pending is not None:
+            raise ValueError("original entire owned stop is required")
+        rows = [(command, fill) for command, fill, _ in self._settlements if command.symbol == stop.command.symbol]
+        if not rows or (stop.command.symbol, stop.baseline.cycle) not in self._protected:
+            raise ValueError("unprotected live position cannot register a stop")
+        previous, after = self._native_stop, rows[-1][1]
+        if (stop.command.before_quantity != after.remaining_quantity or stop.baseline.cycle != after.cycle
+                or stop.command.frozen_capital != rows[-1][0].frozen_capital):
+            raise ValueError("native stop differs from settled basket")
+        if previous is None:
+            if stop.confirmed or stop.plan_id is not None:
+                raise ValueError("native stop requires its original arm")
+            return
+        if previous.client_oid != stop.client_oid or stop.at < previous.at or (
+                previous.plan_id is not None and stop.plan_id != previous.plan_id):
+            raise ValueError("native stop identity changed")
+        if previous.confirmed:
+            if stop.confirmed and stop.trigger == previous.trigger and stop.at > previous.at:
+                return  # New accepted before-image for the unchanged active plan.
+            if not stop.confirmed and stop.previous == previous.trigger and stop.trigger > previous.trigger:
+                return
+        elif stop == replace(previous, plan_id=stop.plan_id, confirmed=True, previous=None):
+            return
+        raise ValueError("unknown live stop cannot be rearmed or lowered")
+
+    def record_native_stop(self, stop):
+        with self._lock:
+            self._guard()
+            self._check_native_stop(stop)
+            self._write({"kind": "native_stop", "stop": stop.record()})
+            self._native_stop = stop
+
+    def _check_native_stop_fill(self, result):
+        stop = self._native_stop
+        if (stop is None or self._pending is not None or type(result) is not LiveSettlement
+                or result.quantity != stop.command.before_quantity or result.remaining_quantity != ZERO
+                or result.cycle != stop.baseline.cycle):
+            raise ValueError("complete original native stop fill required")
+        result.check(stop.command, stop.at)
+        self._check_financial_identity(result)
+
+    def _apply_native_stop_fill(self, result):
+        stop = self._native_stop
+        self._settlements.append((stop.command, result, stop.baseline))
+        self._native_orders.add(result.native_order_digest)
+        self._funding.update(bill for bill, _, _ in result.account_funding)
+        self._native_stop = None
+
+    def settle_native_stop(self, *, client, owner, binding, history, before_commit):
+        with self._lock:
+            self._guard()
+            stop = self._native_stop
+            result = client.recover_native_stop(owner, binding, stop, history)
+            if result is None:
+                return None
+            self._check_native_stop_fill(result)
+            before_commit()
+            self._write({"kind": "native_stop_fill", "settlement": result.record()})
+            self._apply_native_stop_fill(result)
+            return result
+
     @precise
-    def assess_admission(self, cohort, *, binding, now, capital, basket_limit, allow_blank_grant=False):
+    def assess_admission(self, cohort, *, binding, now, capital, basket_limit, allow_blank_grant=False, native_stop_id=None):
         """Compare native positions with settled CBT ownership and frozen budgets."""
         with self._lock:
             self._guard()
@@ -262,7 +345,8 @@ class LiveOrderOutbox:
                                                 reservation), margin, frozen)
             return assess_live_admission(cohort, binding=binding, now=now, capital=capital, basket_limit=basket_limit,
                                          owned=tuple(basket for basket, _, _ in owned.values()),
-                                         unresolved_order=self._pending is not None, allow_blank_grant=allow_blank_grant)
+                                         unresolved_order=self._pending is not None, allow_blank_grant=allow_blank_grant,
+                                         native_stop_id=native_stop_id)
 
     @precise
     def trade_rows(self, *, offset=0, limit=100):
@@ -277,7 +361,7 @@ class LiveOrderOutbox:
 
     def _check_attempt(self, command):
         if (type(command) is not LiveOrderCommand or command.scope != self._scope
-                or command.command_id in self._commands or self._pending is not None):
+                or command.command_id in self._commands or self._pending is not None or self._native_stop is not None):
             raise ValueError("live order must reconcile original attempt before dispatch")
 
     def dispatch(self, command, *, authorize, lease, transport, clock, money_baseline=None, first_only=False):
@@ -341,6 +425,9 @@ class LiveOrderOutbox:
         result.check(self._pending, self._attempted_at)
         if type(result) is LiveSettlement and result.cycle != self._baseline.cycle:
             raise ValueError("live settlement changed the original basket cycle")
+        self._check_financial_identity(result)
+
+    def _check_financial_identity(self, result):
         _sha(result.native_order_digest)
         _sha(result.source_sha256)
         funding = result.account_funding if type(result) is LiveSettlement else ()

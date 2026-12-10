@@ -87,6 +87,25 @@ Echtgeld-Füllungen veröffentlichen.
 Die erste finanzielle Abnahme umfasst dokumentierte Order- und
 Kontobuchungen. Fremde Trades im Abgleichsfenster, ungeklärte
 Umbuchungen und Funding mit fehlender unabhängiger Zuordnung bleiben
-offen. Der operative H1-Worker, seine Passkey-Startfreigabe und die
-Freigabe der ersten echten Order folgen gemäß
-[Live-Gate](roadmap.md#gate-vor-live).
+offen. Der Pilot erfordert eine Passkey-Startfreigabe und separat
+bestätigte Konditionen für die erste echte Order gemäß
+[Live-Gate](roadmap.md#gate-vor-live). Er verwaltet einen Basket mit bis
+zu fünf Kaufstufen und seinem Ausstieg.
+
+## Börsenseitiger Trailing-Schutz
+
+Ab fünf Prozent ungehebeltem Gewinn über dem gewichteten Einstieg
+sperrt die Strategie weitere Nachkäufe und legt einen nativen
+Bitget-Positionsstopp über die gesamte bestätigte CBT-Position an. Sie
+berechnet den Trigger aus H1-Supertrend und der Kostendeckungsschwelle
+einschließlich erfasster Gebühren und Finanzierung sowie kalkulierter
+Ausstiegskosten. Der Trigger wird auf den Preisschritt gerundet und kann
+nur steigen. Bitget löst den Verkauf bei Erreichen des Triggers als
+Market-Order aus.
+
+Das Journal sichert Platzierung und Änderung vor dem Broker-Aufruf.
+Nach einer unklaren Antwort liest der Worker den ursprünglichen Plan
+und dessen Historie. Solange der Plan ungeklärt ist, bleibt ein weiterer
+Verkauf durch den Worker gesperrt. Der Ausstieg erscheint nach bestätigter
+Börsenausführung und vollständigem Abgleich von Füllungen, Wallet und
+Buchungen im Tradingjournal.

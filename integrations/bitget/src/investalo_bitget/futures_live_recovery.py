@@ -9,7 +9,9 @@ from .futures_live_fills import MAX_PAGES, parse_live_fill_page, reconcile_live_
 from .futures_live_order import LiveOrderCommand, observe_order
 from .futures_live_settlement import (MAX_BILL_PAGES, check_live_scope, live_money_snapshot,
                                       parse_live_bill_page, reconcile_live_money)
-from .futures_live_targets import POSITIONS, PRODUCT, bills_target, fills_target, order_detail_target
+from .futures_live_stop import LiveNativeStop
+from .futures_live_targets import (POSITIONS, PRODUCT, bills_target, fills_target, order_detail_target,
+                                   order_id, stop_child_target, stop_plan_target)
 from .models import BitgetRejected, ErrorCode
 from .signing import FUTURES_PATH
 
@@ -53,13 +55,16 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
         finally:
             self._cohort.release()
 
-    def recover_executions(self, context, binding, command, *, attempted_at, price_tick):
+    def recover_executions(self, context, binding, command, *, attempted_at, price_tick, stop_child_id=None):
         """Return terminal execution evidence, or a pending detail and no evidence."""
         if type(command) is not LiveOrderCommand:
             raise BitgetRejected(ErrorCode.CONTEXT_MISMATCH)
         with self._account_reads(context, binding, command.scope) as fetch:
-            response = fetch(*order_detail_target(command.symbol, command.client_oid))
-            observed = observe_order(response, command, attempted_at=attempted_at, now=self._now())
+            target = (order_detail_target(command.symbol, command.client_oid) if stop_child_id is None
+                      else stop_child_target(command.symbol, stop_child_id))
+            response = fetch(*target)
+            observed = observe_order(response, command, attempted_at=attempted_at, now=self._now(),
+                                     stop_child_id=stop_child_id)
             if observed.state not in ("filled", "canceled") or not observed.quantity:
                 return observed, None
             first = (observed.created_at - parse.EPOCH) // timedelta(milliseconds=1)
@@ -96,10 +101,55 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
         view.check(binding, now)
         return view, snapshot
 
+    def read_stop_plans(self, context, binding, stop, *, history):
+        if type(stop) is not LiveNativeStop or type(history) is not bool:
+            raise ValueError("original native live stop required")
+        cursor, rows, seen = None, [], set()
+        with self._account_reads(context, binding, stop.command.scope) as fetch:
+            for _ in range(MAX_BILL_PAGES):
+                raw, at = parse.envelope(fetch(*stop_plan_target(
+                    stop.command.symbol, stop.client_oid, history=history, cursor=cursor)))
+                if (type(raw) is not dict or set(raw) != {"entrustedList", "endId"}
+                        or not timedelta(0) <= self._now() - at < MAX_AGE):
+                    raise ValueError("native stop page unconfirmed")
+                values, ending = raw["entrustedList"], order_id(raw["endId"], nullable=True)
+                if values in (None, []) and ending is None:
+                    return tuple(rows)
+                if type(values) is not list or not 1 <= len(values) <= 100 or ending is None:
+                    raise ValueError("native stop pages incomplete")
+                numbers = []
+                for row in values:
+                    if type(row) is not dict:
+                        raise ValueError("invalid native stop record")
+                    identifier = order_id(row.get("orderId"))
+                    if identifier in seen or cursor is not None and int(identifier) >= int(cursor):
+                        raise ValueError("native stop pagination did not advance")
+                    seen.add(identifier)
+                    numbers.append(int(identifier))
+                    rows.append(row)
+                if int(ending) != min(numbers):
+                    raise ValueError("native stop cursor mismatch")
+                cursor = ending
+        raise ValueError("native stop pages exceed the complete bound")
+
+    def recover_native_stop(self, context, binding, stop, history):
+        if type(stop) is not LiveNativeStop:
+            raise ValueError("original native stop required")
+        stop.match(history, executed=True)
+        child = order_id(history.get("executeOrderId"))
+        return self._recover_money(context, binding, stop.command, stop.baseline,
+                                   attempted_at=stop.at, stop_child_id=child)
+
     def recover_money(self, context, binding, command, baseline, *, attempted_at):
+        return self._recover_money(context, binding, command, baseline, attempted_at=attempted_at)
+
+    def _recover_money(self, context, binding, command, baseline, *, attempted_at, stop_child_id=None):
         baseline.check(command, attempted_at)
         observation, execution = self.recover_executions(context, binding, command,
-            attempted_at=attempted_at, price_tick=baseline.price_tick)
+            attempted_at=attempted_at, price_tick=baseline.price_tick, stop_child_id=stop_child_id)
+        if stop_child_id is not None and (observation.state != "filled" or execution is None
+                                         or observation.quantity != command.before_quantity):
+            return None
         if execution is None and (observation.state != "canceled" or observation.quantity or observation.fee != 0):
             return None
         with self._account_reads(context, binding, command.scope) as fetch:
@@ -113,5 +163,5 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
                 _, cursor, _ = parse_live_bill_page(response, start=start, end=end, now=self._now(), cursor=cursor)
                 if cursor is None:
                     return reconcile_live_money(command, baseline, observation, execution, after, tuple(pages),
-                                                attempted_at=attempted_at, now=self._now())
+                                                attempted_at=attempted_at, now=self._now(), native_stop=stop_child_id is not None)
             raise ValueError("live account bills exceed the complete pagination bound")
