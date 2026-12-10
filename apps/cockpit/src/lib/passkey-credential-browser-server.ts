@@ -7,15 +7,17 @@ import {
 } from "./passkey-credential-http.ts";
 
 export async function handleCredentialBrowserRequest(request: Request, phase: CredentialHttpPhase) {
-  const installed = await bitgetLiveRuntime();
+  const managed = process.env.COCKPIT_BITGET_MANAGED_WORKERS === "1";
+  const legacy = managed ? null : await bitgetLiveRuntime();
   return handlePasskeyCredentialHttp(request, phase, {
-    enabled: () => installed !== null && process.env.COCKPIT_BITGET_LIVE_READ === "1",
+    enabled: () => (managed || legacy !== null) && process.env.COCKPIT_BITGET_LIVE_READ === "1",
     origin: async () => (await getConfig()).origin,
     session: async () => {
       const bound = await getBoundSession();
       return bound ? { ...bound, origin: (await getConfig()).origin } : null;
     },
     execute: async (input, bound) => {
+      const installed = managed ? await bitgetLiveRuntime(bound.session) : legacy;
       if (!installed || !installed.matches(bound.session)) throw new Error("BITGET_LIVE_READ_UNAVAILABLE");
       await installed.check();
       if (phase === "start") {

@@ -71,7 +71,7 @@ export async function handleBitgetLiveStart(request: Request, phase: "prepare" |
     if (request.headers.get("content-type") !== "application/json" || request.headers.has("content-encoding") ||
         new URL(request.url).pathname !== `/api/bitget-live/control/${phase}` || new URL(request.url).search) throw rejected();
     const input = parseEnrollmentJson(await limitedBody(request, phase === "finish" ? 18_432 : 512));
-    const runtime = await bitgetLiveRuntime();
+    const runtime = await bitgetLiveRuntime(session);
     if (!runtime?.keyMode || !runtime.matches(session)) throw rejected();
     const account = runtime.accountId, owner = runtime.userId;
     const rpId = new URL(config.origin).hostname;

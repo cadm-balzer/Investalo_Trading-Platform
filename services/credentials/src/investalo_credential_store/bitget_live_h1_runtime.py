@@ -29,6 +29,7 @@ from investalo_workers.bitget_live_outbox import LiveOrderOutbox
 from investalo_workers.bitget_live_start import LiveStartReceipt
 
 from .bitget_live_read_runtime import ROOT, LOGIN, KEY_VERSION, PG_CA, _configuration
+from .bitget_worker_scope import worker_role
 from .bitget_payload import decode_credentials
 from .demo_h1_market import LiveH1MarketSource
 from .demo_h1_runtime import atomic
@@ -65,13 +66,14 @@ class LiveH1Runtime:
         self.config = _configuration(self.raw)
         self.owner = OwnerContext(self.config["tenant_id"], self.config["user_id"])
         self.account = self.config["account_id"]
+        self.login = worker_role("l", self.account, LOGIN)
         self.allow_blank_grant = os.getenv("BITGET_LIVE_ALLOW_BLANK_GRANT") == "1"
         self.password = _read(ROOT + "/database-password", limit=64, exact=64).decode("ascii")
         _read(PG_CA, limit=32768, owner=None, mode=0o444)
         key = self._pinned("kek", self.config["kek_sha256"])
         self.status_key = _read("/run/bitget-live-h1-status-key", limit=32, exact=32)
         context = StoreContext(tenant_id=self.owner.tenant_id, user_id=self.owner.user_id,
-                               expected_login_role=LOGIN)
+                               expected_login_role=self.login)
         self.store = FuturesCredentialStore(context, KEKRing(((KEY_VERSION, key),), active_version=KEY_VERSION),
                                             connect=self.connect, account=self.account)
         reconciliation = None
@@ -101,7 +103,7 @@ class LiveH1Runtime:
     def connect(self):
         if _read(ROOT + "/config", limit=4096) != self.raw:
             raise ValueError("private worker scope changed")
-        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=LOGIN, password=self.password,
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=self.login, password=self.password,
                               sslmode="verify-full", sslrootcert=PG_CA, connect_timeout=3,
                               autocommit=False, gssencmode="disable",
                               options="-c statement_timeout=4000 -c lock_timeout=2000") as db:
@@ -184,8 +186,7 @@ class LiveH1Runtime:
         return data
 
 
-@contextmanager
-def open_order_worker():
+def order_identity():
     if os.getenv("BITGET_LIVE_FIRST_ORDER_EXECUTOR") != "1":
         raise ValueError("private live H1 order worker disabled")
     observer = LiveH1Runtime()
@@ -198,6 +199,25 @@ def open_order_worker():
         if not root.is_dir() or root.is_symlink() or stat.st_uid != os.geteuid() or stat.st_mode & 0o7777 != 0o700:
             raise ValueError("private live order directory required")
     key = _read(str(ORDER_CONFIG / "journal-key"), limit=32, exact=32)
+    return observer, binding, scope, key
+
+
+def initialize_managed_order_journal():
+    if os.environ.get("BITGET_MANAGED_WORKER") != "1" or (ORDER_CONFIG / "minimum-receipt").exists():
+        raise ValueError("initial managed journal required")
+    _, _, scope, key = order_identity()
+    path = ORDER_STATE / "orders.jsonl"
+    with LiveOrderOutbox.open(path, scope=scope, key=key, create=not path.exists()) as journal:
+        sequence, digest = journal.receipt
+        if sequence != 1:
+            raise ValueError("original journal has already been used")
+        return {"sequence": sequence, "digest": digest}
+
+
+@contextmanager
+def open_order_worker():
+    observer, binding, scope, key = order_identity()
+    writer_login = worker_role("w", observer.account, ORDER_WRITER)
     checkpoint = json.loads(_read(str(ORDER_CONFIG / "minimum-receipt"), limit=256))
     if (type(checkpoint) is not dict or set(checkpoint) != {"sequence", "digest"}
             or type(checkpoint["sequence"]) is not int or checkpoint["sequence"] < 1
@@ -207,7 +227,7 @@ def open_order_worker():
 
     @contextmanager
     def publish_connect():
-        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=ORDER_WRITER, password=password,
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=writer_login, password=password,
                               sslmode="verify-full", sslrootcert=PG_CA, connect_timeout=3,
                               autocommit=False, gssencmode="disable",
                               options="-c statement_timeout=4000 -c lock_timeout=2000") as db:
@@ -217,7 +237,7 @@ def open_order_worker():
         writer = db.execute("SELECT SESSION_USER::text, tenant_id, user_id, "
             "has_function_privilege(SESSION_USER,'platform.record_bitget_live_trade_fills(uuid,uuid,jsonb)','EXECUTE') "
             "FROM platform.credential_context()").fetchall()
-        if writer != [(ORDER_WRITER, binding.owner.tenant_id, binding.owner.user_id, True)]:
+        if writer != [(writer_login, binding.owner.tenant_id, binding.owner.user_id, True)]:
             raise ValueError("scoped live journal writer required")
     with LiveOrderOutbox.open(ORDER_STATE / "orders.jsonl", scope=scope, key=key,
                               minimum=(checkpoint["sequence"], checkpoint["digest"])) as journal:
@@ -241,6 +261,8 @@ def main():
         elif sys.argv[1:] == ["--bitget-live-h1-orders"]:
             with open_order_worker() as runtime:
                 run_worker(runtime)
+        elif sys.argv[1:] == ["--init-managed-order-journal"]:
+            print(json.dumps(initialize_managed_order_journal()))
         else:
             return 1
     except KeyboardInterrupt:

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getBoundSession, type Session } from "./auth.ts";
+import { managedBitgetIdentity } from "./bitget-managed-identity.ts";
 import { getConfig } from "./config.ts";
 import { apiRequest } from "./backend.ts";
 import { parseOverview } from "./contracts.ts";
@@ -18,27 +19,35 @@ import { randomToken } from "./security.ts";
 // Next route bundles share one continuation store. Restart loses only ephemeral
 // handles; committed019 remains authoritative. Failed installation never retries.
 const runtimeKey = Symbol.for("investalo.demo-trading.browser-runtime/1");
-type RuntimeGlobal = typeof globalThis & { [runtimeKey]?: Promise<DemoTradingRuntime | null> };
-export async function runtime(): Promise<DemoTradingRuntime | null> {
+type RuntimeGlobal = typeof globalThis & { [runtimeKey]?: Map<string, Promise<DemoTradingRuntime | null>> };
+export async function runtime(session?: Session): Promise<DemoTradingRuntime | null> {
   if (process.env.COCKPIT_DEMO_TRADING_CREDENTIALS !== "1") return null;
   const shared = globalThis as RuntimeGlobal;
-  shared[runtimeKey] ??= (async () => {
+  const managed = await managedBitgetIdentity("demo", session);
+  const directory = managed?.directory ?? DEMO_TRADING_IDENTITY_DIRECTORY;
+  const cache = shared[runtimeKey] ??= new Map();
+  const pending = cache.get(directory) ?? (async () => {
     try {
       const config = await getConfig();
       return await loadDemoTradingCredentialRuntime({
-        directory: DEMO_TRADING_IDENTITY_DIRECTORY, ownerUid: 10002,
+        directory, ownerUid: 10002, scope: managed && session ? { tenantId: session.tenantId, userId: managed.userId } : undefined,
         origin: config.origin, oidcIssuer: config.issuer,
         portsFor: createDemoTradingPrivateCredentialServerPorts,
         now: () => Math.floor(Date.now() / 1000), randomToken, randomUuid: randomUUID,
       });
     } catch { return null; }
   })();
-  const installed = await shared[runtimeKey];
-  try { await installed?.check(); return installed; } catch { return null; }
+  cache.set(directory, pending);
+  const installed = await pending;
+  try {
+    if (installed) { await installed.check(); return installed; }
+  } catch { /* The replacement must be loaded from the registered scope. */ }
+  if (cache.get(directory) === pending) cache.delete(directory);
+  return null;
 }
 
-export async function demoTradingCredentialBrowserRuntimeAvailable(): Promise<boolean> {
-  return await runtime() !== null;
+export async function demoTradingCredentialBrowserRuntimeAvailable(session?: Session): Promise<boolean> {
+  return await runtime(session) !== null;
 }
 
 export async function listDemoTradingCredentialMetadata(session: Session): Promise<DemoTradingCredentialActionMetadata[]> {
@@ -64,15 +73,17 @@ export async function listDemoTradingCredentialMetadata(session: Session): Promi
 }
 
 export async function handleDemoTradingCredentialBrowserRequest(request: Request, phase: DemoTradingCredentialHttpPhase) {
-  const installed = await runtime();
+  const managed = process.env.COCKPIT_BITGET_MANAGED_WORKERS === "1";
+  const legacy = managed ? null : await runtime();
   return handleDemoTradingPasskeyCredentialHttp(request, phase, {
-    enabled: () => installed !== null && process.env.COCKPIT_DEMO_TRADING_CREDENTIALS === "1",
+    enabled: () => (managed || legacy !== null) && process.env.COCKPIT_DEMO_TRADING_CREDENTIALS === "1",
     origin: async () => (await getConfig()).origin,
     session: async () => {
       const bound = await getBoundSession();
       return bound ? { ...bound, origin: (await getConfig()).origin } : null;
     },
     execute: async (input, bound) => {
+      const installed = managed ? await runtime(bound.session) : legacy;
       if (!installed) throw new Error("DEMO_TRADING_CREDENTIAL_BROWSER_PROVIDER_UNAVAILABLE");
       await installed.check();
       if (phase === "start") {

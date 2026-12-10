@@ -1,0 +1,17 @@
+# The host service starts account containers on the established private networks.
+services:
+  cockpit:
+    environment:
+      COCKPIT_BITGET_MANAGED_WORKERS: "1"
+    volumes:
+      - type: bind
+        source: ./local/bitget-managed-identities
+        target: /run/bitget-managed-identities
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-managed-demo
+        target: /run/bitget-managed-demo
+        bind:
+          create_host_path: false

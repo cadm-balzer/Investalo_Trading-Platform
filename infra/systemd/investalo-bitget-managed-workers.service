@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile private Investalo Bitget account workers
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/Investalo_Trading-Platform/infra/scripts/bitget-managed-workers.py --settings /etc/investalo/bitget-managed-workers.json reconcile
+Nice=10
+NoNewPrivileges=yes
+TimeoutStartSec=5min

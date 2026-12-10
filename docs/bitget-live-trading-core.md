@@ -136,3 +136,5 @@ geprüft und in einem Journalschritt bestätigt.
 Migration 031 übernimmt bestehende Freigaben mit unverändertem Umfang.
 Eine neue Startfreigabe für den Dauerbetrieb ist im Cockpit sichtbar und
 setzt eine eigene Passkey-Bestätigung voraus.
+
+Weitere Nutzerkonten erhalten eine getrennte [Bitget-Worker-Einrichtung](bitget-managed-workers.md).

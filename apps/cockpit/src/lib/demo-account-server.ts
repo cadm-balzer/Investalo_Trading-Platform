@@ -32,7 +32,7 @@ export async function handleDemoAccount(request: Request, signals = false) {
       signals && url.search || url.hash || url.search && !inspection ||
       request.headers.get("sec-fetch-site") !== "same-origin" ||
       request.headers.has("origin") && request.headers.get("origin") !== config.origin) throw new Error();
-    const installed = await runtime();
+    const installed = await runtime(original);
     if (!installed?.identity?.readAccount) throw new Error();
     async function guard() {
       if (process.env.COCKPIT_DEMO_ACCOUNT_SYNC !== "1") throw new Error();

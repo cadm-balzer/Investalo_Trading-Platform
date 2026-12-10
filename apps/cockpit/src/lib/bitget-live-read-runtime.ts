@@ -5,6 +5,7 @@ import { lstat, open } from "node:fs/promises";
 import { isIP } from "node:net";
 import type { Session } from "./auth.ts";
 import { LIVE_FUTURES_KEY_MODE } from "./credential-browser-body.ts";
+import { managedBitgetIdentity } from "./bitget-managed-identity.ts";
 import { getConfig } from "./config.ts";
 import { canonicalUuid } from "./credential-action-contracts.ts";
 import { actionProofBinding } from "./passkey-action-proof-state.ts";
@@ -21,8 +22,8 @@ const now = () => Math.floor(Date.now() / 1000);
 const hash = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
 const reject = () => new Error("BITGET_LIVE_READ_UNAVAILABLE");
 
-async function privateFile(name: string, max: number, fingerprint?: unknown): Promise<Buffer> {
-  const parent = await open(ROOT, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+async function privateFile(root: string, name: string, max: number, fingerprint?: unknown): Promise<Buffer> {
+  const parent = await open(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
     const directory = await parent.stat();
     if (directory.uid !== 10002 || (directory.mode & 0o7777) !== 0o700) throw reject();
@@ -53,9 +54,10 @@ export function liveFuturesKeySetupEnabled() {
   return process.env.COCKPIT_BITGET_LIVE_READ === "1" && process.env.COCKPIT_BITGET_LIVE_FUTURES_KEY_SETUP === "1";
 }
 
-async function loadRuntime() {
+async function loadRuntime(directory: string, managed?: { userId: string; tenantId: string }) {
+  const read = (name: string, max: number, fingerprint?: unknown) => privateFile(directory, name, max, fingerprint);
   const keyMode = liveFuturesKeySetupEnabled() ? LIVE_FUTURES_KEY_MODE : undefined;
-  const [config, raw] = await Promise.all([getConfig(), privateFile("config", 4096)]);
+  const [config, raw] = await Promise.all([getConfig(), read("config", 4096)]);
   const manifest = exactObject(parseEnrollmentJson(raw.toString("utf8")), [
     "schema", "tenant_id", "user_id", "account_id", "egress_ip", "signing_sha256",
     "ca_sha256", "certificate_sha256", "private_key_sha256",
@@ -68,18 +70,20 @@ async function loadRuntime() {
     manifest.certificate_sha256, manifest.private_key_sha256]) {
     if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) throw reject();
   }
+  if (managed && (userId !== managed.userId || tenantId !== managed.tenantId)) throw reject();
+  const executor = managed ? `https://bg-l-${accountId.replaceAll("-", "")}.cockpit.internal:9443` : EXECUTOR;
   const manifestPin = hash(raw);
-  async function check() { await privateFile("config", 4096, manifestPin); }
+  async function check() { await read("config", 4096, manifestPin); }
   async function signingKey() {
-    const value = await privateFile("signing-key", 32, manifest.signing_sha256);
+    const value = await read("signing-key", 32, manifest.signing_sha256);
     if (value.length !== 32 || value.equals(Buffer.from(config.internalSecret)) ||
         value.equals(Buffer.from(config.sessionSecret))) throw reject();
     return value;
   }
   const tls = async () => ({
-    ca: await privateFile("executor-ca", 16384, manifest.ca_sha256),
-    certificate: await privateFile("client-certificate", 16384, manifest.certificate_sha256),
-    privateKey: await privateFile("client-private-key", 16384, manifest.private_key_sha256),
+    ca: await read("executor-ca", 16384, manifest.ca_sha256),
+    certificate: await read("client-certificate", 16384, manifest.certificate_sha256),
+    privateKey: await read("client-private-key", 16384, manifest.private_key_sha256),
   });
   const key = await signingKey();
   key.fill(0);
@@ -111,7 +115,7 @@ async function loadRuntime() {
           if (target.platform_account_id !== accountId) throw reject();
           const material = await tls();
           await check();
-          const send = createPasskeyCredentialExecutor({ origin: EXECUTOR, target, tls: material, timeoutMs: 15000,
+          const send = createPasskeyCredentialExecutor({ origin: executor, target, tls: material, timeoutMs: 15000,
             context: { tenantId, userId, subject: bound.session.subject, authEpoch: bound.session.authEpoch,
               oidcAuthTime: bound.session.oidcAuthTime, sessionBinding: actionProofBinding(bound),
               sessionExpiresAt: bound.session.expiresAt } });
@@ -126,17 +130,24 @@ async function loadRuntime() {
 }
 
 const runtimeKey = Symbol.for("investalo.bitget-live-read.browser-runtime/1");
-const state = globalThis as typeof globalThis & { [runtimeKey]?: ReturnType<typeof loadRuntime> };
+const state = globalThis as typeof globalThis & { [runtimeKey]?: Map<string, ReturnType<typeof loadRuntime>> };
 
-export async function bitgetLiveRuntime() {
+export async function bitgetLiveRuntime(session?: Session) {
   if (process.env.COCKPIT_BITGET_LIVE_READ !== "1") return null;
-  const current = state[runtimeKey] ??= loadRuntime();
+  const managed = await managedBitgetIdentity("live", session);
+  const directory = managed?.directory ?? ROOT;
+  const cache = state[runtimeKey] ??= new Map();
+  let current = cache.get(directory);
+  if (!current) {
+    current = loadRuntime(directory, managed && session ? { userId: managed.userId, tenantId: session.tenantId } : undefined);
+    cache.set(directory, current);
+  }
   try {
     const value = await current;
     await value.check();
     return value;
   } catch {
-    if (state[runtimeKey] === current) delete state[runtimeKey];
+    if (cache.get(directory) === current) cache.delete(directory);
     return null;
   }
 }

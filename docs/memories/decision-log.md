@@ -1,5 +1,14 @@
 # Entscheidungsprotokoll
 
+## Separate Bitget-Worker für weitere Nutzer · 10.12.2026
+
+Die Host-Einrichtung startet die vorhandenen Demo- und Echtgeld-Worker
+mit eigenen Konten, Logins und Journaldaten. Das Cockpit wählt den
+privaten Zugang anhand des bestätigten Mandanten und Nutzers. Der
+Host-Timer erstellt keine Startfreigaben. Die Demo-UID und die Herkunft
+des Demo-Schlüssels werden weiterhin bei der Kontozuordnung bestätigt.
+Siehe [Bitget-Worker pro Nutzerkonto](../bitget-managed-workers.md).
+
 ## Bitget Echtgeld im H1-Dauerbetrieb · 10.12.2026
 
 Coin-Kandidaten, Basket-Obergrenze und Start/Pause folgen der Demo-Steuerung.

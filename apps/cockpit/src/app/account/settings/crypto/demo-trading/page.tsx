@@ -16,7 +16,7 @@ export default async function Page() {
   const session = await getSession();
   if (!session) return <Login />;
   let accounts: DemoTradingCredentialActionMetadata[] | null = null, registered = false;
-  const enabled = await demoTradingCredentialBrowserRuntimeAvailable();
+  const enabled = await demoTradingCredentialBrowserRuntimeAvailable(session);
   if (enabled) {
     try {
       const context = await getPasskeyContext(session);
