@@ -370,6 +370,18 @@ class PrivateASGITests(unittest.TestCase):
         asyncio.run(_Application(protocol)(dict(protocol.scope), receive, send))
         self.assertEqual(sent[0]["status"], 403)
 
+    def test_read_only_permission_error_crosses_actual_mtls_as_a_fixed_code(self):
+        calls = []
+
+        def execute(_context, action, _token, _body):
+            calls.append(action)
+            raise OnboardingRejected("read_only_permissions_required")
+
+        with self.server(execute=execute) as service:
+            self.assertEqual(self.response(self.exchange(service, self.request())),
+                             (422, {"error": "read_only_permissions_required"}))
+        self.assertEqual(calls, ["register"])
+
     def test_private_errors_remain_static_without_uvicorn_or_asyncio_logs(self):
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)
