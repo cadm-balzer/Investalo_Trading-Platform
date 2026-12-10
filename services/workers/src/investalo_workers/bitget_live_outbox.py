@@ -62,6 +62,7 @@ class LiveOrderOutbox:
         self._last_attempt = None
         self._baseline = None
         self._settlements = []
+        self._protected = set()
         self._native_orders, self._funding = set(), set()
         self._pid, self._lock = os.getpid(), RLock()
 
@@ -149,6 +150,9 @@ class LiveOrderOutbox:
                               else LiveMoneyCancellation(**event["settlement"]))
                 self._check_settlement(settlement)
                 self._apply_settlement(settlement)
+            elif event["kind"] == "lock_add_ons":
+                self._check_protection(event)
+                self._protected.add((event["symbol"], event["cycle"]))
             else:
                 raise ValueError("unknown Echtgeld journal event")
             self._head, self._sequence = row["mac"], self._sequence + 1
@@ -190,8 +194,34 @@ class LiveOrderOutbox:
             self._guard()
             return tuple((command, result) for command, result, _ in self._settlements)
 
+    def _check_protection(self, event):
+        if set(event) != {"kind", "symbol", "cycle", "source_sha256"} or self._pending is not None:
+            raise ValueError("live protection needs a settled original basket")
+        _sha(event["source_sha256"])
+        key = event["symbol"], event["cycle"]
+        latest = next((result for command, result, _ in reversed(self._settlements)
+                       if command.symbol == key[0]), None)
+        if (type(key[1]) is not int or latest is None or latest.cycle != key[1]
+                or latest.remaining_quantity <= ZERO or key in self._protected):
+            raise ValueError("invalid or repeated live protection latch")
+
+    def lock_add_ons(self, symbol, cycle, source_sha256):
+        with self._lock:
+            self._guard()
+            key = symbol, cycle
+            if key not in self._protected:
+                event = {"kind": "lock_add_ons", "symbol": symbol, "cycle": cycle, "source_sha256": source_sha256}
+                self._check_protection(event)
+                self._write(event)
+                self._protected.add(key)
+
+    def add_ons_locked(self, symbol, cycle):
+        with self._lock:
+            self._guard()
+            return (symbol, cycle) in self._protected
+
     @precise
-    def assess_admission(self, cohort, *, binding, now, capital, basket_limit):
+    def assess_admission(self, cohort, *, binding, now, capital, basket_limit, allow_blank_grant=False):
         """Compare native positions with settled CBT ownership and frozen budgets."""
         with self._lock:
             self._guard()
@@ -232,7 +262,7 @@ class LiveOrderOutbox:
                                                 reservation), margin, frozen)
             return assess_live_admission(cohort, binding=binding, now=now, capital=capital, basket_limit=basket_limit,
                                          owned=tuple(basket for basket, _, _ in owned.values()),
-                                         unresolved_order=self._pending is not None)
+                                         unresolved_order=self._pending is not None, allow_blank_grant=allow_blank_grant)
 
     @precise
     def trade_rows(self, *, offset=0, limit=100):

@@ -42,7 +42,7 @@ class LiveH1Reconciliation:
             guard()
             self.published = publish_live_trades(self.outbox, connect=self.publish_connect, offset=self.published)
 
-    def assess_admission(self, cohort, *, setup, binding, now, basket_limit):
+    def assess_admission(self, cohort, *, setup, binding, now, basket_limit, allow_blank_grant=False):
         self._key(setup)
         return self.outbox.assess_admission(cohort, binding=binding, now=now, capital=setup.capital,
-                                            basket_limit=basket_limit)
+                                            basket_limit=basket_limit, allow_blank_grant=allow_blank_grant)

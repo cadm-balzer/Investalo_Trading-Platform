@@ -191,6 +191,7 @@ class FuturesAccount:
     union_available: Decimal | None
     union_maintenance_margin: Decimal | None
     assets: tuple[FuturesAsset, ...] | None
+    grant_reported_blank: bool = False
 
 
 @dataclass(frozen=True, repr=False)

@@ -35,8 +35,13 @@ Prüfung des Mindestwerts. Die Orderzulassung erfordert bestätigte Margin.
 
 Den Restsaldo eines aktivierten Futures-Handelsbonus und sein Ablaufdatum
 zeigt Bitget im [Coupon-Center](https://www.bitget.com/de/events/coupon-center)
-oder im Handelskonto. Der Kontoabgleich benötigt dafür eine belastbare
-Brokerbestätigung. Das leere Feld `grant` bleibt unbekannt.
+oder im Handelskonto. Für den privaten Pilot kann der Betreiber nach der
+erteilten Zustimmung `BITGET_LIVE_ALLOW_BLANK_GRANT=1` für den gebundenen
+Worker setzen. Dies akzeptiert ausschließlich einen von Bitget gelieferten
+leeren `grant`-String bei ausdrücklich bestätigtem `coupon=0`. Der gespeicherte
+Quellhash enthält weiter die ursprüngliche Antwort. Fehlende Felder,
+positives Bonusguthaben, verwendete Coupons und unerklärte Buchungen
+sperren weiterhin den Geldabgleich.
 
 Die Wiederanlaufprüfung einer bereits im Echtgeld-Outbox-Journal
 gespeicherten Order nutzt deren ursprüngliche Client-Order-ID. Nach der
@@ -131,5 +136,24 @@ definierten Notausstieg bei höchstens 45 Prozent des ersten Fillpreises als
 Reduce-only-Order abwickeln. Er prüft den eigenen Restbestand, speichert
 den Versuch vor dem POST und gleicht den tatsächlichen Verkauf danach ab.
 Eine Pause oder ein geändertes Budget für neue Einstiege blockieren diesen
-Ausstieg nicht. Automatische Nachkäufe und börsenseitiger Trailing-Schutz
-sind weiterhin Voraussetzungen für den vollständigen CBT-Betrieb.
+Ausstieg nicht.
+
+### Automatische Nachkäufe
+
+Nach bestätigter Füllung verwendet der Echtgeldpfad dieselben sechs
+gewichteten Kapitalstufen, denselben Wilder-RSI und dieselbe Kaufpreisgrenze
+wie der Demo-Kern. Nach einem H1-Abschluss über 30 seit der letzten
+tatsächlichen Füllung muss ein späterer H1-Abschluss unter 30 vorliegen.
+Die geplante Ausführung liegt mindestens fünf Prozent unter dem tatsächlichen
+VWAP dieser Füllung. Stufen zwei bis fünf verwenden das ursprüngliche
+Basketbudget. Die sechste Stufe bleibt Reserve. Der Worker prüft freie
+Margin für die restlichen Stufen und die Kostenreserve gegen bereits
+verbuchte Gebühren und negatives Funding. Er gleicht Nachkäufe über das
+ursprüngliche Orderjournal und denselben finanziellen Wiederanlauf ab.
+
+Die beobachtete Überschreitung der bestehenden Fünf-Prozent-Gewinnschwelle
+sperrt weitere Nachkäufe dauerhaft für den laufenden Basket. Kurs-Hochs
+abgeschlossener Stunden seit der letzten Füllung können nach einem
+Neustart dieselbe Sperre auslösen. Neue Journalereignisse dafür benötigen
+einen kompatiblen Worker beim Restore. Börsenseitiger Trailing-Schutz
+und der vollständige Produktionsrollout stehen noch aus.

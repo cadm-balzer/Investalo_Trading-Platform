@@ -43,7 +43,7 @@ class LiveAdmission:
 @precise
 def assess_live_admission(
     cohort: LiveAccountCohort, *, binding, now, capital, basket_limit,
-    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool,
+    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool, allow_blank_grant=False,
 ) -> LiveAdmission:
     """Reserve whole budgets and exclude manual exposure by contract.
 
@@ -84,7 +84,7 @@ def assess_live_admission(
         blockers.append("unsupported_contract_mode")
 
     wallet = cohort.wallet
-    if not wallet_margin_confirmed(wallet):
+    if not wallet_margin_confirmed(wallet, allow_blank_grant=allow_blank_grant):
         blockers.append("wallet_margin_unconfirmed")
     if blockers:
         return LiveAdmission(tuple(blockers), None, cohort.expires_at)
@@ -110,28 +110,40 @@ def live_wallet_budget(wallet, *, capital, basket_limit, reservations=()):
 
 
 @precise
-def live_first_stage_notional(capital):
-    """Own margin of stage one at 2× before native quantity rounding."""
-    principal = floor_step(capital / NATIVE_COST_DIVISOR, QUANTUM)
-    return basket_stage_capitals(principal, QUANTUM)[0] * TWO
+def live_basket_principal(capital):
+    return floor_step(capital / NATIVE_COST_DIVISOR, QUANTUM)
 
 
 @precise
-def live_first_stage_size(capital, ask, limits):
+def live_first_stage_notional(capital):
+    return basket_stage_capitals(live_basket_principal(capital), QUANTUM)[0] * TWO
+
+
+@precise
+def live_stage_size(capital, ask, limits, *, stage):
+    if type(stage) is not int or not 1 <= stage <= 5:
+        raise ValueError("automatic live stage must be between one and five")
     if type(limits) is not LiveMarketLimits or type(ask) is not Decimal or not ask.is_finite() or ask <= ZERO:
         raise ValueError("native ask and same contract limits required")
-    quantity = floor_step(live_first_stage_notional(capital) / (ask * NATIVE_ENTRY_PRICE_FACTOR), limits.quantity_step)
+    margin = basket_stage_capitals(live_basket_principal(capital), QUANTUM)[stage - 1]
+    quantity = floor_step(margin * TWO / (ask * NATIVE_ENTRY_PRICE_FACTOR), limits.quantity_step)
+    label = "first_stage" if stage == 1 else "add_on"
     if quantity < limits.minimum_quantity or quantity * ask < limits.minimum_notional:
-        return None, "first_stage_below_broker_minimum"
+        return None, label + "_below_broker_minimum"
     if quantity > limits.market_maximum:
-        return None, "first_stage_above_broker_maximum"
+        return None, label + "_above_broker_maximum"
     return quantity, None
 
 
-def wallet_margin_confirmed(wallet):
+def live_first_stage_size(capital, ask, limits):
+    return live_stage_size(capital, ask, limits, stage=1)
+
+
+def wallet_margin_confirmed(wallet, *, allow_blank_grant=False):
+    grant_acceptable = wallet.grant == ZERO or (allow_blank_grant is True and wallet.grant is None and wallet.grant_reported_blank)
     return (wallet.asset_mode == "single" and wallet.assets in ((), None)
             and wallet.available is not None and wallet.isolated_max_available is not None
-            and wallet.coupon == ZERO and wallet.grant == ZERO)
+            and wallet.coupon == ZERO and grant_acceptable)
 
 
 def _matches(native, basket):

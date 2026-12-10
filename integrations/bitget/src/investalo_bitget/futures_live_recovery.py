@@ -15,6 +15,12 @@ from .signing import FUTURES_PATH
 
 
 class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
+    def __init__(self, *args, allow_blank_grant=False, **kwargs):
+        if type(allow_blank_grant) is not bool:
+            raise ValueError("explicit live bonus policy required")
+        super().__init__(*args, **kwargs)
+        self.allow_blank_grant = allow_blank_grant
+
     @contextmanager
     def _account_reads(self, context, binding, scope):
         try:
@@ -71,7 +77,7 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
     def _money_snapshot(self, fetch, scope):
         wallet = fetch(FUTURES_PATH, PRODUCT)
         positions = fetch(POSITIONS, PRODUCT + (("marginCoin", "USDT"),))
-        return live_money_snapshot(wallet, positions, scope, now=self._now())
+        return live_money_snapshot(wallet, positions, scope, now=self._now(), allow_blank_grant=self.allow_blank_grant)
 
     def capture_money(self, context, binding, scope):
         with self._account_reads(context, binding, scope) as fetch:
@@ -86,7 +92,7 @@ class LiveOrderRecoveryClient(LiveTradingKeyAccountClient):
         cohorts, wallet, positions = self._capture_guarded(context, binding, (contract, anchor), include_sources=True)
         view = cohorts[0]
         now = self._now()
-        snapshot = live_money_snapshot(wallet, positions, scope, now=now)
+        snapshot = live_money_snapshot(wallet, positions, scope, now=now, allow_blank_grant=self.allow_blank_grant)
         view.check(binding, now)
         return view, snapshot
 

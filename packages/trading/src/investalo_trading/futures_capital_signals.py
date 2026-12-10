@@ -427,6 +427,11 @@ def record_signal_funding_batch(state, batch, event_id, expected_revision, at):
 
 
 @precise
+def capital_add_on_price_ceiling(last_fill_price):
+    return last_fill_price * D(".95")
+
+
+@precise
 def _entry_signal(state, symbol, maximum_price, at):
     at = _check(state, state.revision, at)
     if any("liquidation_settlement_required" in s.exit_reasons for s in state.signals):
@@ -444,7 +449,7 @@ def _entry_signal(state, symbol, maximum_price, at):
             or stages and (not signal.rearmed or not basket.quantity)):
         raise ValueError("first confirmation or actual-fill rearm missing")
     number(maximum_price, positive=True)
-    if stages and maximum_price > stages[-1].price * D(".95"):
+    if stages and maximum_price > capital_add_on_price_ceiling(stages[-1].price):
         raise ValueError("maximum fill exceeds last actual stage five-percent drop")
     return signal
 

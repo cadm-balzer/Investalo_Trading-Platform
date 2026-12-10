@@ -42,6 +42,7 @@ class FinancialBroker(Broker):
         super().__init__()
         self.order, self.zero = order, zero
         self.event_at = AT
+        self.allow_blank_grant = False
         self.native_order_id = "71234567890"
         self.trade_bill_id = "512"
         self.cash_basis = D("10000")
@@ -119,7 +120,7 @@ class FinancialBroker(Broker):
     def client(self):
         return LiveOrderRecoveryClient(Credentials("synthetic", "synthetic", "synthetic"), OWNER,
             transport=self.transport, now=lambda: self.clock, wait=self.wait,
-            monotonic=lambda: (self.clock - AT).total_seconds())
+            monotonic=lambda: (self.clock - AT).total_seconds(), allow_blank_grant=self.allow_blank_grant)
 
 
 def attempted(path, order, broker, *, cycle=3):

@@ -140,7 +140,7 @@ class LiveMoneySnapshot:
 
 
 @precise
-def live_money_snapshot(wallet_response, positions_response, scope, *, now):
+def live_money_snapshot(wallet_response, positions_response, scope, *, now, allow_blank_grant=False):
     wallet, wallet_at = parse.envelope(wallet_response)
     raw, positions_at = parse.envelope(positions_response)
     if (not timedelta(0) <= now - max(wallet_at, positions_at)
@@ -148,8 +148,10 @@ def live_money_snapshot(wallet_response, positions_response, scope, *, now):
             or type(wallet) is not list or len(wallet) != 1 or type(wallet[0]) is not dict):
         raise ValueError("fresh native live margin sources required")
     wallet = wallet[0]
-    if (wallet.get("marginCoin"), wallet.get("assetMode")) != ("USDT", "single") or any(
-            _money(wallet.get(key)) != ZERO for key in ("grant", "coupon")):
+    blank_grant_accepted = allow_blank_grant is True and wallet.get("grant") == ""
+    if ((wallet.get("marginCoin"), wallet.get("assetMode")) != ("USDT", "single")
+            or _money(wallet.get("coupon")) != ZERO
+            or not blank_grant_accepted and _money(wallet.get("grant")) != ZERO):
         raise ValueError("own single-USDT collateral required")
     positions = {(p.symbol, p.side): p for p in _positions(raw)}
     money_positions = []
