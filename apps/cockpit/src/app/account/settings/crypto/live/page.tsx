@@ -24,8 +24,9 @@ export default async function Page() {
         <summary>Bitget Echtgeld einrichten</summary>
         <ol>
           <li>Aktiviere unter <Link href="/account/settings/security">Sicherheit</Link> deinen Cockpit-Passkey.</li>
-          <li>Öffne in Bitget dein Classic-Echtgeldkonto mit USDT-M Futures. Erstelle einen separaten API-Schlüssel mit Leserechten
-            für Kontoinformationen und Futures. {data && <>Trage als einzige erlaubte IP <code>{data.egressIp}</code> ein.</>}</li>
+          <li>Öffne in Bitget dein Classic-Echtgeldkonto mit USDT-M Futures. Erstelle einen separaten API-Schlüssel.
+            Wähle für Kontoinformationen und Futures <strong>Read-only (Nur Lesen)</strong>.
+            {data && <> Trage als einzige erlaubte IP <code>{data.egressIp}</code> ein.</>}</li>
           <li>Gib API-Key, Secret und API-Passphrase unten im Cockpit ein und bestätige die Verbindung mit deinem Passkey.</li>
           <li>Speichere das USDT-Kapital, das dem Cockpit zur Verfügung stehen soll.
             Bei 10.000 USDT im Futures-Konto und 5.000 USDT Cockpit-Kapital plant CBT mit bis zu 5.000 USDT.
@@ -38,6 +39,8 @@ export default async function Page() {
       <div className="section-heading"><h2>Bitget-Echtgeldkonto</h2><span className="badge neutral">
         {data?.metadata.connection?.status === "active" ? "LESEZUGANG HINTERLEGT" : "LESEZUGANG"}
       </span></div>
+      <p className="panel-intro">Für diese Maske brauchst du einen Schlüssel mit <strong>Read-only (Nur Lesen)</strong>.
+        Einen Futures-Schlüssel mit Read-Write kannst du später über die separate Handelsfreigabe hinterlegen.</p>
       {data === undefined ? <p role="status">Die Kontodaten konnten nicht geladen werden.</p>
         : !data ? <p role="status">Dir ist derzeit kein Bitget-Echtgeldzugang zugeordnet.</p>
         : !data.hasPasskey ? <p>Aktiviere deinen Cockpit-Passkey, um den Bitget-Schlüssel zu verwalten.</p>

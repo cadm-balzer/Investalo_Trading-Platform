@@ -1,3 +1,4 @@
+import { ReadOnlyPermissionsRequired } from "../src/lib/credential-read-only-error.ts";
 /**
  * Fault-injected transport tests verify bounds, immutable context and no retries.
  * Actual mutual TLS plus TS/Python/PG execution is covered by the isolated fixture.
@@ -210,3 +211,21 @@ for (const scenario of [{ neverRespond: true }, { drip: true }]) {
     assert.equal(f.seen.calls, 1); assert(f.seen.requestDestroyed);
   });
 }
+
+test("executor recognizes only the exact permission rejection from a credential write", async t => {
+  const f = fixture(t, "register", { status: 422, raw: Buffer.from('{"error":"read_only_permissions_required"}') });
+  await assert.rejects(createPasskeyCredentialExecutor(f.config)(TOKEN, f.body),
+    ReadOnlyPermissionsRequired);
+  assert.equal(f.seen.calls, 1);
+});
+
+test("executor rejects additional data in a permission rejection", async t => {
+  const f = fixture(t, "register", { status: 422,
+    raw: Buffer.from('{"error":"read_only_permissions_required","detail":"synthetic private details"}') });
+  await assert.rejects(createPasskeyCredentialExecutor(f.config)(TOKEN, f.body), rejected);
+});
+
+test("executor does not infer a permissions failure on a revoke", async t => {
+  const f = fixture(t, "revoke", { status: 422, raw: Buffer.from('{"error":"read_only_permissions_required"}') });
+  await assert.rejects(createPasskeyCredentialExecutor(f.config)(TOKEN, f.body), rejected);
+});

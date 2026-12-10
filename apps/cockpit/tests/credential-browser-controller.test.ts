@@ -1,3 +1,4 @@
+import { ReadOnlyPermissionsRequired } from "../src/lib/credential-read-only-error.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CredentialBrowserController, type CredentialBrowserPorts } from "../src/lib/credential-browser-controller.ts";
@@ -156,4 +157,19 @@ test("revoke carrying credentials is rejected before any request", async () => {
   await f.controller.prepare(account, "revoke", triple);
   assert.deepEqual(f.calls, []);
   assert.equal(f.controller.snapshot().phase, "failed");
+});
+
+test("a definitive credential permissions refusal shows the Read-only setup instructions", async () => {
+  const normal = fixture();
+  const f = fixture("register", { async post(phase) {
+    if (phase === "start") return normal.start;
+    if (phase === "finish") return normal.finish;
+    throw new ReadOnlyPermissionsRequired();
+  } });
+  await f.controller.prepare(account, "register", triple);
+  await f.controller.assertPasskey();
+  await f.controller.execute(true);
+  assert.equal(f.controller.snapshot().phase, "failed");
+  assert.match(f.controller.snapshot().message, /Read-only/);
+  assert.equal(f.controller.snapshot().result, null);
 });

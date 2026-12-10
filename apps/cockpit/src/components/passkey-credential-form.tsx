@@ -8,6 +8,7 @@ import { parseBrowserCredentialTriple, type CredentialTriple } from "@/lib/crede
 import {
   CredentialBrowserController, type CredentialBrowserSnapshot,
 } from "@/lib/credential-browser-controller";
+import { isReadOnlyPermissionsError, ReadOnlyPermissionsRequired } from "@/lib/credential-read-only-error";
 import { serializeBrowserProofAssertion } from "@/lib/passkey-browser-proof";
 import { credentialActionLabels } from "./credential-action-form";
 
@@ -37,7 +38,7 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
           body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok && (phase !== "execute" || response.status !== 422)) throw new Error();
         // The server projects a bounded response. Bound unexpected responses
         // too, without logging or displaying their private content.
         if (!response.body) throw new Error();
@@ -55,7 +56,12 @@ export function PasskeyCredentialForm({ csrf, accounts, reloadHref = "/account/s
         const bytes = new Uint8Array(size);
         let offset = 0;
         for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
-        return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        const result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        if (!response.ok) {
+          if (isReadOnlyPermissionsError(result)) throw new ReadOnlyPermissionsRequired();
+          throw new Error();
+        }
+        return result;
       },
       async authenticate(options, signal) {
         if (!window.isSecureContext || !navigator.credentials) throw new Error();
