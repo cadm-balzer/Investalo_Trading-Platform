@@ -83,6 +83,26 @@ test("a synced backed-up passkey may legitimately keep a zero counter", async ()
     deviceType: "multiDevice", backedUp: true, checkedAt: NOW });
 });
 
+test("a signed Chromium client-data compatibility field works with a synced passkey", async () => {
+  const { expected, privateKey } = fixture();
+  const bound = { ...expected, credential: { ...expected.credential, counter: 0 } };
+  const field = "do not compare clientDataJSON against a template. See https://goo.gl/yabPex";
+  const input = assertion(bound, privateKey, { flags: 0x1d, counter: 0,
+    client: { other_keys_can_be_added_here: field } });
+  const verified = await verifyPasskeyAssertion(parsePasskeyAssertion(JSON.stringify(input)), bound, NOW);
+  assert.equal(verified.credentialId, bound.credential.id);
+  assert.equal(verified.newCounter, 0);
+  assert.equal(verified.deviceType, "multiDevice");
+
+  const signed = Buffer.from(input.response.clientDataJSON, "base64url").toString("utf8");
+  await rejected({ ...input, response: { ...input.response,
+    clientDataJSON: b64(Buffer.from(signed.replace(field, "different text"))) } }, bound);
+  await rejected(assertion(bound, privateKey, { flags: 0x1d, counter: 0,
+    client: { other_keys_can_be_added_here: field, topOrigin: bound.origin } }), bound);
+  await rejected(assertion(bound, privateKey, { flags: 0x1d, counter: 0,
+    client: { other_keys_can_be_added_here: { origin: bound.origin } } }), bound);
+});
+
 test("validly signed wrong challenge and origin do not authenticate", async () => {
   const { expected, privateKey } = fixture();
   await rejected(assertion(expected, privateKey, { client: { challenge: b64(randomBytes(32)) } }), expected);

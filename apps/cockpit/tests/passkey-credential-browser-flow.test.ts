@@ -134,8 +134,9 @@ function fixture(action: CredentialAction = "register",
     ...options,
   });
   const start = () => flow.start(state.bound, ACCOUNT, action, action === "revoke" ? undefined : TRIPLE);
-  function assertion(challenge: string) {
-    const client = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false }));
+  function assertion(challenge: string, clientData: Record<string, unknown> = {}) {
+    const client = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false,
+      ...clientData }));
     const count = Buffer.alloc(4); count.writeUInt32BE(1);
     const data = Buffer.concat([hash(RP), Buffer.from([0x05]), count]);
     return { id: state.context.credential!.credential_id, rawId: state.context.credential!.credential_id,
@@ -362,9 +363,14 @@ test("the known permissions refusal survives the private flow and consumes its c
   assert.equal(x.state.executed, 1);
 });
 
-test("a Futures key setup binds the exact key mode to the frozen credential write", async () => {
+test("a Chromium passkey assertion can confirm the exact frozen Futures key setup", async () => {
   const x = fixture("register", { keyMode: LIVE_FUTURES_KEY_MODE });
-  const { granted, body } = await x.proved();
+  const prepared = await x.start();
+  const assertion = x.assertion(prepared.options.challenge, {
+    other_keys_can_be_added_here: "do not compare clientDataJSON against a template. See https://goo.gl/yabPex",
+  });
+  const granted = await x.flow.finish(x.state.bound, prepared.flow_token, assertion);
+  const body = buildBrowserCredentialBody(prepared.preview.target, TRIPLE, LIVE_FUTURES_KEY_MODE);
   assert.equal(JSON.parse(body).key_mode, LIVE_FUTURES_KEY_MODE);
   await x.flow.execute(x.state.bound, granted.flow_token, body, CONSENT);
   assert.equal(x.state.executed, 1);

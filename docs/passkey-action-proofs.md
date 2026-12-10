@@ -37,6 +37,11 @@ zusätzlich den verifizierten Gerätetyp mit der gespeicherten, unveränderliche
 Backup-Eligibility. Registrierungsdaten aus `fmt=none` allein liefern keinen
 Besitznachweis. Synchronisierte Counter0→0 bleiben zulässig; verbrauchte und
 RP-weit einmalige Challenges verhindern den Replay dieses Nachweises.
+Bei WebAuthn-Bestätigungen kann Chromium den signierten Kompatibilitätshinweis
+`other_keys_can_be_added_here` mitsenden. Der Prüfer akzeptiert diesen
+begrenzten Textwert und verifiziert die Signatur über die ursprünglichen
+Bytes. Ursprung, RP-ID, Challenge, Counter und Benutzerbestätigung werden
+weiterhin vollständig geprüft.
 
 Die API akzeptiert ausschließlich einen signierten, bodygebundenen BFF-Aufruf.
 Python/SQL vertrauen dessen Kryptoverdict; sie prüfen keine WebAuthn-Signatur.
