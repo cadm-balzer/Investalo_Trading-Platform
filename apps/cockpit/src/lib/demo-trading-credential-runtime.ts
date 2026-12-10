@@ -50,11 +50,13 @@ export type DemoTradingRuntime = Readonly<{
   flow: DemoTradingPasskeyCredentialBrowserFlow;
   check(): Promise<void>;
   accountId: string;
+  managed?: boolean;
   identity?: DemoTradingCredentialPrivateIdentity;
 }>;
 
 export async function loadDemoTradingCredentialRuntime(input: Readonly<{
   directory: string; ownerUid: number; origin: string; oidcIssuer: string;
+  scope?: { tenantId: string; userId: string };
   portsFor(bound: ProofSession, identity: DemoTradingCredentialPrivateIdentity): Promise<DemoTradingPasskeyCredentialPorts>;
   now(): number; randomToken(): string; randomUuid(): string;
 }>): Promise<DemoTradingRuntime> {
@@ -64,6 +66,7 @@ export async function loadDemoTradingCredentialRuntime(input: Readonly<{
     "privateKeySha256", "excludedSigningSha256"];
   const manifest = exactObject(parseEnrollmentJson(original.body), fields) as unknown as DemoTradingCredentialPrivateIdentitySpec;
   if (manifest.directory !== input.directory || manifest.ownerUid !== input.ownerUid ||
+    input.scope && (manifest.tenantId !== input.scope.tenantId || manifest.userId !== input.scope.userId) ||
     manifest.origin !== input.origin || manifest.oidcIssuer !== input.oidcIssuer) throw failure();
   const identity = await createDemoTradingCredentialPrivateIdentity(manifest, input.now);
   const hash = createHash("sha256").update(original.body).digest("hex");
@@ -110,5 +113,5 @@ export async function loadDemoTradingCredentialRuntime(input: Readonly<{
       };
     },
   });
-  return Object.freeze({ flow, check, accountId: manifest.accountId, identity });
+  return Object.freeze({ flow, check, accountId: manifest.accountId, identity, managed: !!input.scope });
 }

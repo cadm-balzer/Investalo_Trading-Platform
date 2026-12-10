@@ -27,6 +27,7 @@ from investalo_trading.futures_broker_view import basket_positions
 from investalo_trading.futures_broker_trade_view import BrokerTradeView
 from investalo_workers.futures_demo_h1_worker import DemoH1Worker
 from .demo_trading_runtime import configuration, ROOT, LOGIN, KEY_VERSION
+from .bitget_worker_scope import worker_role
 from .development_runtime import _read
 from .models import StoreContext
 from .demo_worker_authorization import verify_worker_intent, DurableBasketConsumer
@@ -93,8 +94,9 @@ class DemoH1Runtime:
         self.binding = DemoBinding(self.owner, self.config["account_id"],
             UUID(setup["connection_id"]), self.config["broker_uid"])
         self.storage = setup["storage_version"]
+        self.login = worker_role("d", self.binding.account_id, LOGIN)
         self.policy = ApprovedDemoStrategyPolicy(self.binding, 1, self.storage)
-        self.context = StoreContext(tenant_id=self.owner.tenant_id, user_id=self.owner.user_id, expected_login_role=LOGIN)
+        self.context = StoreContext(tenant_id=self.owner.tenant_id, user_id=self.owner.user_id, expected_login_role=self.login)
         self.control_path = CONTROL+"/"+str(self.owner.tenant_id)+"."+str(self.binding.account_id)+".json"
         self.password = _read(ROOT+"/database-password", limit=4096).decode("ascii")
         self.journal, self.consumer, self.worker = None, None, None
@@ -149,7 +151,7 @@ class DemoH1Runtime:
     @contextmanager
     def connect(self):
         self.install_guard()
-        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=LOGIN,
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=self.login,
                 password=self.password, sslmode="verify-full", sslrootcert="/run/secrets/local_ca_cert",
                 connect_timeout=5, autocommit=False, gssencmode="disable",
                 options="-c statement_timeout=10000 -c lock_timeout=5000") as db:

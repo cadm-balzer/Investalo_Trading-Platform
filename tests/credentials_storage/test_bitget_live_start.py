@@ -243,3 +243,25 @@ def test_continuous_start_requires_own_assertion_and_persists_demo_style_control
             "state": "paused", "revision": 3, "receipt_id": None, "symbols": symbols, "basket_limit": 4}
     with connect_as("a") as db:
         assert call(db, "continuous_worker_start", (account,)) is None
+
+
+def test_managed_key_role_is_limited_to_its_exact_account_and_purpose(live_start):
+    fixture, pilot, _ = live_start
+    tenant, user, account = (fixture[key] for key in ("tenant_b", "user_b", "account_b"))
+    with connect_as("admin") as db:
+        db.execute("INSERT INTO platform.bitget_live_capital(tenant_id,user_id,account_id) VALUES (%s,%s,%s)",
+                   (tenant,user,account))
+        db.execute("INSERT INTO platform.bitget_managed_roles VALUES (%s,%s,%s,%s,'live_key')",
+                   (os.environ["CREDENTIAL_TEST_USER_B"],tenant,user,account))
+    with connect_as("b") as db:
+        assert call(db,"key_account",(account,)) is True
+        assert call(db,"worker_start",(account,)) is None
+        assert db.execute("SELECT platform.bitget_managed_role(%s,%s) AS permitted",
+                          ("live_key",pilot)).fetchone()["permitted"] is False
+    with pytest.raises(InsufficientPrivilege), connect_as("b") as db:
+        call(db,"key_account",(pilot,))
+    with pytest.raises(InsufficientPrivilege), connect_as("b") as db:
+        db.execute("SELECT platform.record_bitget_live_trade_fills(%s,%s,'[]'::jsonb)",(account,account))
+    with connect_as("a") as db:
+        assert call(db,"key_account",(pilot,)) is True
+        assert call(db,"key_account",(account,)) is False

@@ -16,7 +16,7 @@ import { DemoControlStore, type DemoControlBinding } from "./demo-control-state.
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 const storeKey = Symbol.for("investalo.demo-h1-control-store/1");
-type Shared = typeof globalThis & { [storeKey]?: { fingerprint: string; store: DemoControlStore } };
+type Shared = typeof globalThis & { [storeKey]?: Map<string, { fingerprint: string; store: DemoControlStore }> };
 let inFlight = 0;
 export async function handleDemoControl(request: Request) {
   if (process.env.COCKPIT_DEMO_H1_CONTROL !== "1")
@@ -37,7 +37,7 @@ export async function handleDemoControl(request: Request) {
         request.headers.get("content-type") !== "application/json" ||
         !sameSecret(original.csrf, request.headers.get("x-csrf-token") ?? "") :
         request.headers.has("origin") && request.headers.get("origin") !== config.origin)) throw new Error();
-    const installed = await runtime();
+    const installed = await runtime(original);
     if (!installed?.identity) throw new Error();
     async function guard() {
       if (process.env.COCKPIT_DEMO_H1_CONTROL !== "1") throw new Error();
@@ -65,15 +65,21 @@ export async function handleDemoControl(request: Request) {
         subject: original.subject, auth_epoch: original.authEpoch, connection_id: m.connection.connection_id,
         credential_revision: 1, storage_version: m.connection.storage_version };
     }
-    const before = await actor(), directory = join(config.stateDir, "demo-h1-control");
-    const fingerprint = createHash("sha256").update(directory).update("\0").update(config.sessionSecret).digest("hex");
+    const before = await actor();
+    const directory = installed.managed ? join(config.stateDir, "managed-demo", before.account_id, "demo-h1-control") :
+      join(config.stateDir, "demo-h1-control");
+    const signing = installed.managed ? await installed.identity.forSession(
+      { handle: originalHandle, session: original, origin: config.origin }, before.user_id).credentialKey() : config.sessionSecret;
+    const fingerprint = createHash("sha256").update(directory).update("\0").update(signing).digest("hex");
     const shared = globalThis as Shared;
-    if (shared[storeKey] && shared[storeKey].fingerprint !== fingerprint) throw new Error();
-    shared[storeKey] ??= { fingerprint, store: new DemoControlStore(directory, config.sessionSecret) };
+    const stores = shared[storeKey] ??= new Map();
+    const existing = stores.get(directory);
+    if (existing && existing.fingerprint !== fingerprint) throw new Error();
+    const store = existing?.store ?? new DemoControlStore(directory, signing);
+    stores.set(directory, { fingerprint, store });
     async function unchanged() {
       if (JSON.stringify(await actor()) !== JSON.stringify(before)) throw new Error();
     }
-    const store = shared[storeKey].store;
     const result = request.method === "GET" ? await store.summary(before) :
       await store.change(before, parseControlInput(await readOrderBody(request)), Math.floor(Date.now()/1000), unchanged);
     await unchanged(); await guard();

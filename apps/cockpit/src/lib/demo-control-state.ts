@@ -31,7 +31,7 @@ const sameBinding = (a: DemoControlBinding, b: DemoControlBinding) =>
 /** One Cockpit process writes this separate private directory. */
 export class DemoControlStore {
   #directory: string; #key: Buffer; #busy = false; #pid = process.pid;
-  constructor(directory: string, secret: string) {
+  constructor(directory: string, secret: string | Buffer) {
     if (!directory.startsWith("/") || directory.split("/").slice(1).some(p => !p || p === "." || p === "..") ||
       directory.includes("\0") || Buffer.byteLength(secret) < 32) throw fail();
     this.#directory = directory;

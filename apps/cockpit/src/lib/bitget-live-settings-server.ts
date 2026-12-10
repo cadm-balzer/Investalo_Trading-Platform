@@ -11,7 +11,7 @@ import { exactObject, parseEnrollmentJson } from "./passkey-enrollment-state.ts"
 import { limitedBody, requireCsrf, requireSameOrigin } from "./security.ts";
 
 async function assigned(session: Session) {
-  const installed = await bitgetLiveRuntime();
+  const installed = await bitgetLiveRuntime(session);
   if (!installed?.matches(session)) return null;
   const actor = await getPasskeyContext(session);
   if (actor.user_id !== installed.userId) return null;

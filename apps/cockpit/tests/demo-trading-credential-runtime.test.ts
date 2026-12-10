@@ -95,3 +95,15 @@ test("foreign original tenant or issuer is rejected before provider creation", a
   }
   assert.deepEqual(x.calls, []);
 });
+
+test("managed installation uses only its assigned tenant and Cockpit user", async t => {
+  const x = await fixture(t);
+  const scope = { tenantId: x.spec.tenantId, userId: x.spec.userId };
+  const runtime = await loadDemoTradingCredentialRuntime({ ...x.options, scope });
+  assert.equal(runtime.managed, true);
+  assert.equal(runtime.accountId, x.spec.accountId);
+  for (const other of [{ ...scope, tenantId: id(99) }, { ...scope, userId: id(99) }]) {
+    await assert.rejects(loadDemoTradingCredentialRuntime({ ...x.options, scope: other }));
+  }
+  assert.deepEqual(x.calls, []);
+});

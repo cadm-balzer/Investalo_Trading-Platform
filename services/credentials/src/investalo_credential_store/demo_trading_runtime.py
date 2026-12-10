@@ -24,6 +24,7 @@ from investalo_bitget.futures_demo import DemoBinding, digest
 from investalo_bitget.futures_demo_read import (
     DemoReadCredential, SignedDemoReadRequest, HTTPSDemoReadTransport,
 )
+from .bitget_worker_scope import worker_role
 from .client import CONTEXT_SQL, ROLE_SQL, _row
 from .development_runtime import _read, _checked_file, _object, _invalid_constant
 from .models import StoreContext
@@ -225,6 +226,8 @@ def create_application():
     raw = _read(ROOT + "/config", limit=4096)
     config = configuration(json.loads(raw, object_pairs_hook=_object, parse_constant=_invalid_constant))
 
+    login = worker_role("d", config["account_id"], LOGIN)
+
     def guarded_file(name, expected=None, exact=None):
         value = _read(ROOT + "/" + name, limit=exact or 4096, exact=exact)
         if expected is not None and hashlib.sha256(value).hexdigest() != expected:
@@ -253,17 +256,17 @@ def create_application():
         if any(name.startswith("PG") for name in os.environ):
             raise OnboardingRejected("unavailable")
         guard()
-        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=LOGIN,
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=login,
                 password=password, sslmode="verify-full", sslrootcert="/run/secrets/local_ca_cert",
                 connect_timeout=5, autocommit=False, gssencmode="disable",
                 options="-c statement_timeout=10000 -c lock_timeout=5000") as db:
             yield db
 
-    context = StoreContext(tenant_id=config["tenant_id"], user_id=config["user_id"], expected_login_role=LOGIN)
+    context = StoreContext(tenant_id=config["tenant_id"], user_id=config["user_id"], expected_login_role=login)
     with connect() as db, db.cursor() as cursor:
         cursor.execute(ROLE_SQL)
         role = _row(cursor, 8)
-        if role[:2] != (LOGIN, LOGIN) or any(role[2:7]) or role[7] is not True:
+        if role[:2] != (login, login) or any(role[2:7]) or role[7] is not True:
             raise OnboardingRejected("unavailable")
         cursor.execute(CONTEXT_SQL)
         if _row(cursor, 2) != (config["tenant_id"], config["user_id"]):

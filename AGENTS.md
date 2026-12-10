@@ -6,6 +6,14 @@ Working Project Folder: /opt/Investalo_Trading-Platform
 
 ## Project state and navigation
 
+- 10.12.2026: Managed Bitget account installation on
+  feat/m1-bitget-worker-provisioning. Additive032 authorizes exact managed
+  account roles while preserving the pilot logins. The host timer prepares
+  personal invited owners' Live custody, a Demo assignment retains native
+  identity/provenance attestation, and each worker gets private mounts and
+  one durable journal. No user start proof is generated. See
+  docs/bitget-managed-workers.md for scoped release steps.
+
 - 10.12.2026: locally verified Bitget live monetary recovery records the
   native before-image before POST. Restored attempts read original detail,
   fills, USDT wallet, positions and complete bills with GETs. The settlement

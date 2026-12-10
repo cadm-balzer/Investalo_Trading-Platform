@@ -15,6 +15,7 @@ from investalo_bitget.models import address
 from investalo_bitget.transport import HTTPSReadTransport
 from investalo_credentials import KEKRing
 
+from .bitget_worker_scope import worker_role
 from .client import CONTEXT_SQL, ROLE_SQL, _row
 from .development_runtime import _checked_file, _invalid_constant, _object, _read
 from .models import StoreContext
@@ -58,7 +59,8 @@ def create_application():
     tenant, user, account = config["tenant_id"], config["user_id"], config["account_id"]
     egress_ip = address(config["egress_ip"])
     key_mode = LIVE_FUTURES_KEY_MODE if os.getenv("BITGET_LIVE_FUTURES_KEY_SETUP") == "1" else None
-    context = StoreContext(tenant_id=tenant, user_id=user, expected_login_role=LOGIN)
+    login = worker_role("l", account, LOGIN)
+    context = StoreContext(tenant_id=tenant, user_id=user, expected_login_role=login)
 
     def pinned(name, fingerprint=None, exact=None):
         value = _read(ROOT + "/" + name, limit=exact or 4096, exact=exact)
@@ -78,7 +80,7 @@ def create_application():
     @contextmanager
     def connect():
         guard()
-        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=LOGIN,
+        with psycopg.connect(host="postgres", port=5432, dbname="investalo", user=login,
                 password=password, sslmode="verify-full", sslrootcert=PG_CA,
                 connect_timeout=3, autocommit=False, gssencmode="disable",
                 options="-c statement_timeout=4000 -c lock_timeout=2000") as db:
@@ -86,7 +88,7 @@ def create_application():
 
     with connect() as db, db.cursor() as cursor:
         cursor.execute(ROLE_SQL)
-        if _row(cursor, 8) != (LOGIN, LOGIN, False, False, False, False, False, True):
+        if _row(cursor, 8) != (login, login, False, False, False, False, False, True):
             raise ValueError()
         cursor.execute(CONTEXT_SQL)
         if _row(cursor, 2) != (tenant, user):
