@@ -97,8 +97,8 @@ class Provisioner:
         folder(self.browser, mode=0o711)
         for mode in ("demo", "live"):
             folder(self.browser/mode, mode=0o711)
-        self.status = self.local/"cockpit-public-data"/"managed-demo"
-        folder(self.status, COCKPIT, COCKPIT, 0o750)
+        self.status = self.local/"bitget-managed-demo"
+        folder(self.status, mode=0o711)
         self.ca = self.local / "local_ca_cert"
         if not self.ca.is_file():
             # The Compose secret may use a different host filename.
@@ -161,7 +161,7 @@ class Provisioner:
         self.bind(mode, tenant, user, account, location)
         if mode == "demo":
             control_state = self.status/str(account)
-            folder(control_state, COCKPIT, COCKPIT, 0o750)
+            folder(control_state, mode=0o711)
             folder(control_state/"demo-h1-control", COCKPIT, USER, 0o2750)
             folder(control_state/"demo-h1-worker-status", USER, COCKPIT, 0o2750)
         self.service(mode, account, location, "executor")

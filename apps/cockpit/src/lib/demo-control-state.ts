@@ -30,11 +30,12 @@ const sameBinding = (a: DemoControlBinding, b: DemoControlBinding) =>
 
 /** One Cockpit process writes this separate private directory. */
 export class DemoControlStore {
-  #directory: string; #key: Buffer; #busy = false; #pid = process.pid;
-  constructor(directory: string, secret: string | Uint8Array) {
+  #directory: string; #key: Buffer; #managed: boolean; #busy = false; #pid = process.pid;
+  constructor(directory: string, secret: string | Uint8Array, managed = false) {
     if (!directory.startsWith("/") || directory.split("/").slice(1).some(p => !p || p === "." || p === "..") ||
       directory.includes("\0") || Buffer.byteLength(secret) < 32) throw fail();
     this.#directory = directory;
+    this.#managed = managed;
     this.#key = createHmac("sha256", secret).update("investalo-demo-h1-intent-signing/1").digest();
   }
   #shared() { return process.env.COCKPIT_DEMO_H1_WORKER === "1"; }
@@ -42,8 +43,8 @@ export class DemoControlStore {
     if (this.#pid !== process.pid) throw fail();
     const parent = this.#directory.slice(0, this.#directory.lastIndexOf("/"));
     const s = await lstat(parent);
-    if (!s.isDirectory() || s.uid !== process.getuid!() || (s.mode & 0o022) !== 0) throw fail();
-    await mkdir(this.#directory, { mode: this.#shared() ? 0o2750 : 0o700 }).catch(e => {
+    if (!s.isDirectory() || s.uid !== (this.#managed ? 0 : process.getuid!()) || (s.mode & 0o022) !== 0) throw fail();
+    if (!this.#managed) await mkdir(this.#directory, { mode: this.#shared() ? 0o2750 : 0o700 }).catch(e => {
       if (e.code !== "EEXIST") throw fail();
     });
     const held = await open(this.#directory, directories), current = await held.stat();

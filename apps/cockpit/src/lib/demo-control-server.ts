@@ -66,7 +66,7 @@ export async function handleDemoControl(request: Request) {
         credential_revision: 1, storage_version: m.connection.storage_version };
     }
     const before = await actor();
-    const directory = installed.managed ? join(config.stateDir, "managed-demo", before.account_id, "demo-h1-control") :
+    const directory = installed.managed ? join("/run/bitget-managed-demo", before.account_id, "demo-h1-control") :
       join(config.stateDir, "demo-h1-control");
     const signing = installed.managed ? await installed.identity.forSession(
       { handle: originalHandle, session: original, origin: config.origin }, before.user_id).credentialKey() : config.sessionSecret;
@@ -75,7 +75,7 @@ export async function handleDemoControl(request: Request) {
     const stores = shared[storeKey] ??= new Map();
     const existing = stores.get(directory);
     if (existing && existing.fingerprint !== fingerprint) throw new Error();
-    const store = existing?.store ?? new DemoControlStore(directory, signing);
+    const store = existing?.store ?? new DemoControlStore(directory, signing, installed.managed);
     stores.set(directory, { fingerprint, store });
     async function unchanged() {
       if (JSON.stringify(await actor()) !== JSON.stringify(before)) throw new Error();

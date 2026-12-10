@@ -38,7 +38,7 @@ die Tradingjournal-Zeilen sind weiterhin nach Nutzer und Konto gebunden.
    benötigen zusammen vier Plätze. Ein Credential-Executor reserviert
    den Platz für seinen künftigen Worker bereits bei der Einrichtung.
 4. Einmal `bitget-managed-workers.py --settings /etc/investalo/bitget-managed-workers.json reconcile`
-   ausführen. Damit existiert das private Volume. Das Cockpit mit
+   ausführen. Damit existieren die privaten Volumes. Das Cockpit mit
    `compose.bitget-managed-workers.yaml` zusätzlich zu den bestehenden
    Demo- und Echtgeld-Overlays erneuern.
 5. Die Service- und Timer-Dateien aus `infra/systemd` installieren.
