@@ -8,7 +8,7 @@ import pytest
 
 from investalo_bitget.futures_demo_signals import milliseconds
 from investalo_bitget.futures_demo_warmup import LiveWarmupSource
-from investalo_bitget.futures_live_account import LiveTradingKeyAccountClient
+from investalo_bitget.futures_live_account import LiveCohortExpired, LiveTradingKeyAccountClient
 from investalo_bitget.signing import Credentials
 from investalo_bitget.transport import ReadResponse
 from investalo_credential_store.demo_h1_market import LiveH1MarketSource, TARGETS, UNIVERSE
@@ -74,3 +74,32 @@ def test_capital_change_during_account_capture_blocks_the_observation():
     _, worker = observer(iter([terms, updated]))
     with pytest.raises(ValueError, match="setup changed"):
         worker.observe(symbols=SELECTED, basket_limit=3)
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+def test_expired_multicontract_read_can_only_report_confirmed_global_blockers(blocked):
+    terms = LiveSetup("ready", UUID(int=4), 1, 1, D("5000"), 1)
+    broker, worker = observer(iter([terms, terms]), manual=False)
+    if blocked:
+        broker.config.update(posMode="hedge_mode", isolatedLongLever=10)
+        broker.wallet["grant"] = ""
+    original = worker.account_client
+
+    def expired(*_args, **_kwargs):
+        raise LiveCohortExpired()
+
+    def account_client(setup):
+        client, binding = original(setup)
+        client.capture_contracts = expired
+        return client, binding
+
+    worker.account_client = account_client
+    if blocked:
+        result = worker.observe(symbols=SELECTED, basket_limit=3)
+        assert result.state == "account_blocked" and result.accepted_contracts == ()
+        assert result.contract_blockers == tuple(
+            (asset, ("unsupported_contract_mode", "wallet_margin_unconfirmed")) for asset in SELECTED)
+    else:
+        with pytest.raises(LiveCohortExpired):
+            worker.observe(symbols=SELECTED, basket_limit=3)
+    assert len(broker.requests) == 3 and all(request.method == "GET" for request in broker.requests)

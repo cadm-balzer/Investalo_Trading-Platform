@@ -1,4 +1,6 @@
-"""Capture a complete, fresh live account cohort with the existing read-only key."""
+"""Capture a fresh Classic USDT-M account cohort with signed GETs."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, localcontext
@@ -17,6 +19,11 @@ from .signing import FUTURES_PATH
 MAX_AGE = timedelta(seconds=5)
 FUTURE_SKEW = timedelta(seconds=1)
 PAGE_LIMIT = 6
+
+
+class LiveCohortExpired(BitgetRejected):
+    def __init__(self):
+        super().__init__(ErrorCode.INVALID_RESPONSE)
 
 
 @dataclass(frozen=True, repr=False)
@@ -101,8 +108,12 @@ def _positions(raw):
 def _contract(raw, contract):
     if type(raw) is not dict or raw.get("symbol", contract) != contract or raw.get("marginCoin") != "USDT":
         _reject()
+    leverage = raw.get("isolatedLongLever")
+    # Classic's per-contract endpoint also reports leverage as a JSON integer.
+    if type(leverage) is int:
+        leverage = str(leverage)
     return LiveContractMode(contract, raw.get("posMode"), raw.get("assetMode"), raw.get("marginMode"),
-                            parse.amount(raw.get("isolatedLongLever")))
+                            parse.amount(leverage))
 
 
 class ClassicLiveAccountClient(ClassicReadClient):
@@ -138,35 +149,34 @@ class ClassicLiveAccountClient(ClassicReadClient):
         earliest = min(started, info.server_time)
         if not started - MAX_AGE <= info.server_time <= self._now() + FUTURE_SKEW:
             _reject()
-        hashes = []
+        parallel = len(contracts) > 1
+        pacing = threading.Lock()
+        last_started = None
+        hashes = {}
 
         def get(path, query):
-            nonlocal earliest
-            self._wait(.11)
-            if not started <= self._now() < earliest + MAX_AGE:
-                _reject()
+            nonlocal earliest, last_started
+            with pacing:
+                if not parallel or last_started is None:
+                    self._wait(.11)
+                else:
+                    self._wait(max(0, .11 - (self._monotonic() - last_started)))
+                if not started <= self._now() < earliest + MAX_AGE:
+                    raise LiveCohortExpired()
+                last_started = self._monotonic()
             response = self._get(path, query)
             raw, at = parse.envelope(response)
             now = self._now()
             if not started - MAX_AGE <= at <= now + FUTURE_SKEW:
                 _reject()
-            earliest = min(earliest, at)
-            hashes.append(hashlib.sha256(response.body).hexdigest())
+            with pacing:
+                earliest = min(earliest, at)
+                hashes[(path, query)] = hashlib.sha256(response.body).hexdigest()
             return response, raw, at
 
-        response, _, _ = get(FUTURES_PATH, PRODUCT)
-        accounts, _ = parse.futures_accounts(response, ProductType.USDT)
-        if len(accounts) != 1 or accounts[0].available is None or accounts[0].account_equity is None:
-            _reject()
-        _, raw_positions, positions_at = get(POSITIONS, PRODUCT + (("marginCoin", "USDT"),))
-        positions = _positions(raw_positions)
-        modes = []
-        for contract in contracts:
-            _, raw_contract, _ = get(*config_target(contract))
-            modes.append(_contract(raw_contract, contract))
-        orders = []
-        seen = set()
-        for family in (*ORDER_STATUSES, *PLAN_TYPES):
+        def read_pending(family):
+            orders = []
+            seen = set()
             cursor = None
             for _ in range(PAGE_LIMIT):
                 _, raw, _ = get(*pending_target(family, cursor))
@@ -175,7 +185,7 @@ class ClassicLiveAccountClient(ClassicReadClient):
                 ending = order_id(raw["endId"], nullable=True)
                 values = raw["entrustedList"]
                 if ending is None and values in (None, []):
-                    break
+                    return orders
                 if type(values) is not list or not 1 <= len(values) <= 100 or ending is None:
                     _reject()
                 ids = set()
@@ -191,17 +201,51 @@ class ClassicLiveAccountClient(ClassicReadClient):
                 if ending not in ids or int(ending) != min(map(int, ids)):
                     _reject()
                 cursor = ending
-            else:
+            _reject()
+
+        with ExitStack() as stack:
+            run = stack.enter_context(ThreadPoolExecutor(max_workers=3)).map if parallel else map
+            targets = ((FUTURES_PATH, PRODUCT), (POSITIONS, PRODUCT + (("marginCoin", "USDT"),)),
+                       *(config_target(contract) for contract in contracts))
+            wallet, position_packet, *profiles = run(lambda target: get(*target), targets)
+            accounts, _ = parse.futures_accounts(wallet[0], ProductType.USDT)
+            if len(accounts) != 1 or accounts[0].available is None or accounts[0].account_equity is None:
                 _reject()
+            _, raw_positions, positions_at = position_packet
+            positions = _positions(raw_positions)
+            modes = tuple(_contract(profile[1], contract) for profile, contract in zip(profiles, contracts, strict=True))
+            orders = tuple(order for batch in run(read_pending, (*ORDER_STATUSES, *PLAN_TYPES)) for order in batch)
+        if len({order.native_id for order in orders}) != len(orders):
+            _reject()
         observed = self._now()
         expires = earliest + MAX_AGE
         if not started <= observed < expires:
-            _reject()
-        return tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, tuple(orders), mode,
-                                       observed, expires, tuple(hashes)) for mode in modes)
+            raise LiveCohortExpired()
+        source_hashes = tuple(hashes[key] for key in (sorted(hashes) if parallel else hashes))
+        return tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, orders, mode,
+                                       observed, expires, source_hashes) for mode in modes)
 
 
 class LiveTradingKeyAccountClient(ClassicLiveAccountClient):
     """Reads the same live account through a previously verified Futures trading key."""
 
     _parse_identity = staticmethod(futures_trading_identity)
+
+    def read_startup_profile(self, context, binding, *, contract):
+        """Read global startup terms without treating the result as an admission cohort."""
+        symbol(contract)
+        if not self._cohort.acquire(blocking=False):
+            raise BitgetRejected(ErrorCode.LOCAL_RATE_LIMIT)
+        try:
+            started = self._now()
+            wallet = self.read_bound_usdt_futures(context, binding)
+            self._wait(.11)
+            raw, contract_at = parse.envelope(self._get(*config_target(contract)))
+            observed = self._now()
+            clocks = (started, wallet.identity.server_time, wallet.server_time, contract_at)
+            if (len(wallet.accounts) != 1 or not observed - MAX_AGE < min(clocks)
+                    or max(clocks) > observed + FUTURE_SKEW):
+                raise LiveCohortExpired()
+            return wallet.accounts[0], _contract(raw, contract)
+        finally:
+            self._cohort.release()

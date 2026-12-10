@@ -80,9 +80,7 @@ def assess_live_admission(
         blockers.append("unsupported_contract_mode")
 
     wallet = cohort.wallet
-    if (wallet.asset_mode != "single" or wallet.assets not in ((), None)
-            or wallet.available is None or wallet.isolated_max_available is None
-            or wallet.coupon != ZERO or wallet.grant != ZERO):
+    if not wallet_margin_confirmed(wallet):
         blockers.append("wallet_margin_unconfirmed")
     if blockers:
         return LiveAdmission(tuple(blockers), None, cohort.expires_at)
@@ -97,6 +95,12 @@ def assess_live_admission(
                                     basket_limit=basket_limit,
                                     reservations=tuple(basket.reservation for basket in owned))
     return LiveAdmission((), budget, cohort.expires_at)
+
+
+def wallet_margin_confirmed(wallet):
+    return (wallet.asset_mode == "single" and wallet.assets in ((), None)
+            and wallet.available is not None and wallet.isolated_max_available is not None
+            and wallet.coupon == ZERO and wallet.grant == ZERO)
 
 
 def _matches(native, basket):
