@@ -178,6 +178,17 @@ class LiveOrderOutbox:
             response = transport(sign_order(command, lease, at=clock(), recovery=True))
             return observe_order(response, command, attempted_at=self._attempted_at, now=clock())
 
+    def recover_executions(self, *, client, owner, binding, price_tick):
+        """Read independent native executions for the original durable attempt."""
+        from investalo_bitget.futures_live_recovery import LiveOrderRecoveryClient
+
+        with self._lock:
+            command = self.pending
+            if command is None or type(client) is not LiveOrderRecoveryClient:
+                raise ValueError("original attempted live order and live recovery client required")
+            return client.recover_executions(owner, binding, command, attempted_at=self._attempted_at,
+                                             price_tick=price_tick)
+
     def cancel_unfilled(self, *, lease, transport, capture, binding, clock):
         """Release only a native zero-fill cancellation with a later matching account cohort."""
         with self._lock:

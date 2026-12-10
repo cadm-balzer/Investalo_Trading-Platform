@@ -1,5 +1,9 @@
 # Bitget Echtgeld mit einem Futures-Handelsschlüssel
 
+Die direkte Schlüsseleinrichtung ist seit dem 10.12.2026 produktiv.
+Migration 026 und der private Einrichtungsdienst wurden über HTTPS sowie
+gegenseitiges TLS geprüft. Der laufende Demo-Worker wurde separat bestätigt.
+
 Der Pilot verbindet künftig einen dedizierten Schlüssel mit
 **Read-Write für USDT-M Futures** und Leserechten für Kontoinformationen.
 In Bitget gilt die im Cockpit angezeigte Server-IP als einzige erlaubte IP.
@@ -26,7 +30,8 @@ der Cockpit-Lesezugriff über ihn.
 Diese Einrichtung erteilt die Freigabe zum Speichern eines Schlüssels.
 Der H1-Worker, der finanzielle Orderabgleich und die Startfreigabe für
 echte Orders bleiben gesonderte Arbeitsschritte nach dem
-[Live-Gate](roadmap.md#gate-vor-live).
+[Live-Gate](roadmap.md#gate-vor-live). Der Stand des H1-Beobachters und des
+Orderabrufs ist [hier dokumentiert](bitget-live-h1-observer.md).
 
 ## Pilotrollout
 

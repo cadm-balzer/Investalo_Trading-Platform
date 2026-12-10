@@ -33,27 +33,28 @@ dem Produktions-Leseexecutor bestätigte die Market-Höchstmenge für alle
 sieben CBT-Kandidaten. Die getrennte Wirkung von Gebühren, Funding und
 Ausführungspreisen bleibt Teil des Abgleichs vor der Freigabe.
 
-## Getrennte Schlüssel und Wiederanlauf
+## Futures-Schlüssel und Wiederanlauf
 
-Der Kern prüft die Rechte eines eigenen Futures-Handelsschlüssels,
-dieselbe Bitget-UID und Parent-UID wie beim verifizierten Lesekonto sowie
-dessen IP-Freigabe. Der Handelsschlüssel erhält einen separaten
-Verschlüsselungskontext. Die tatsächliche Speicherung und der
-Passkey-Ablauf für diesen zweiten Schlüssel sind noch anzubinden.
+Seit Migration 026 verwendet die
+[Schlüsseleinrichtung](bitget-live-futures-key.md) denselben Futures-Key
+für die Kontoabnahme und die spätere Handelsanbindung. Beim Wechsel von
+einem bestehenden Leseschlüssel prüft das Cockpit dieselbe Bitget-UID
+und Parent-UID. Der Futures-Schlüssel hat einen eigenen
+Verschlüsselungskontext und wird per Passkey hinterlegt.
 
 Der Echtgeld-Orderkern verwendet eine eigene Kennung je Auftrag. Er
 schreibt den Versuch vor dem Netzwerkaufruf synchron in ein privates,
-authentifiziertes Journal. Nach einem Abbruch liest der Wiederanlauf
-ausschließlich den ursprünglichen Auftrag über den gebundenen
-Leseschlüssel. Damit bleibt die Statusabfrage nach Widerruf des
-Handelsschlüssels möglich. Eine Bestätigung des POST zählt noch nicht als
-Ausführung. Eine native Stornierung ohne Füllung wird erst mit einem
-passenden späteren Kontoabgleich abgeschlossen. Füllungen bleiben bis zur
-Prüfung der tatsächlichen Gebühren, Margin und Finanzierung offen.
+authentifiziertes Journal. Der vorbereitete
+[Wiederanlauf](bitget-live-h1-observer.md) liest den ursprünglichen Auftrag
+und die zugehörigen Ausführungen über GET mit dem Futures-Schlüssel.
+Ein Widerruf des Schlüssels beendet auch diesen Lesezugriff. Eine native
+Stornierung ohne Füllung wird erst mit einem passenden späteren
+Kontoabgleich abgeschlossen. Füllungen bleiben bis zur Prüfung der
+tatsächlichen Margin und Finanzierung offen.
 
 Der Code ist für lokale Abnahme mit synthetischen Brokerantworten gebaut.
 Offen bleiben der operative H1-Worker, die eigene Passkey-Freigabe für
-Start/Pause und Schlüsselverwaltung, der finanzielle Abgleich von
-Füllungen und deren Übernahme ins Tradingjournal. Die Abnahme am
+Start/Pause, der finanzielle Abgleich von Füllungen und deren Übernahme
+ins Tradingjournal. Die Abnahme am
 persönlichen Konto und die separate Freigabe der ersten Order gelten
 gemäß [Live-Gate](roadmap.md#gate-vor-live).

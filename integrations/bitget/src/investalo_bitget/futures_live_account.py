@@ -115,17 +115,22 @@ class ClassicLiveAccountClient(ClassicReadClient):
         self._cohort = threading.Lock()
 
     def capture(self, context, binding, *, contract):
+        return self.capture_contracts(context, binding, contracts=(contract,))[0]
+
+    def capture_contracts(self, context, binding, *, contracts):
         if type(binding) is not AccountBinding or binding.expected_egress_ip is None:
             raise BitgetRejected(ErrorCode.IP_GATE_REQUIRED)
-        symbol(contract)
+        if (type(contracts) is not tuple or not 1 <= len(contracts) <= 7
+                or len(set(map(symbol, contracts))) != len(contracts)):
+            raise BitgetRejected(ErrorCode.INVALID_REQUEST)
         if not self._cohort.acquire(blocking=False):
             raise BitgetRejected(ErrorCode.LOCAL_RATE_LIMIT)
         try:
-            return self._capture(context, binding, contract)
+            return self._capture(context, binding, contracts)
         finally:
             self._cohort.release()
 
-    def _capture(self, context, binding, contract):
+    def _capture(self, context, binding, contracts):
         started = self._now()
         info = self.read_identity(context, binding=binding)
         if info.ip_whitelist != (binding.expected_egress_ip,):
@@ -155,8 +160,10 @@ class ClassicLiveAccountClient(ClassicReadClient):
             _reject()
         _, raw_positions, positions_at = get(POSITIONS, PRODUCT + (("marginCoin", "USDT"),))
         positions = _positions(raw_positions)
-        _, raw_contract, _ = get(*config_target(contract))
-        mode = _contract(raw_contract, contract)
+        modes = []
+        for contract in contracts:
+            _, raw_contract, _ = get(*config_target(contract))
+            modes.append(_contract(raw_contract, contract))
         orders = []
         seen = set()
         for family in (*ORDER_STATUSES, *PLAN_TYPES):
@@ -190,7 +197,8 @@ class ClassicLiveAccountClient(ClassicReadClient):
         expires = earliest + MAX_AGE
         if not started <= observed < expires:
             _reject()
-        return LiveAccountCohort(binding, accounts[0], positions, positions_at, tuple(orders), mode, observed, expires, tuple(hashes))
+        return tuple(LiveAccountCohort(binding, accounts[0], positions, positions_at, tuple(orders), mode,
+                                       observed, expires, tuple(hashes)) for mode in modes)
 
 
 class LiveTradingKeyAccountClient(ClassicLiveAccountClient):

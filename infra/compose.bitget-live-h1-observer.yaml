@@ -1,0 +1,57 @@
+# Private producer for the operator's account assessment and closed-hour observations.
+services:
+  bitget-live-h1-observer:
+    profiles: [bitget-live-h1]
+    image: investalo-bitget-live-h1-observer:0.1.0-local
+    build:
+      context: ..
+      dockerfile: infra/docker/demo-trading-runtime.Dockerfile
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Pinned image required}
+    command: [python, -m, investalo_credential_store.bitget_live_h1_runtime, --bitget-live-h1-observer]
+    environment:
+      BITGET_LIVE_H1_OBSERVER: "1"
+    restart: unless-stopped
+    user: "10003:10003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    logging: {driver: none}
+    mem_limit: 112m
+    cpus: 0.35
+    volumes:
+      - type: bind
+        source: ./local/bitget-live-read/executor/config
+        target: /run/bitget-live-read-executor/config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-live-read/executor/database-password
+        target: /run/bitget-live-read-executor/database-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-live-read/executor/kek
+        target: /run/bitget-live-read-executor/kek
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-live-h1-status-key
+        target: /run/bitget-live-h1-status-key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-live-h1-state
+        target: /run/bitget-live-h1-state
+        bind:
+          create_host_path: false
+    secrets: [local_ca_cert]
+    networks: [database, bitget_live_read_egress]
+    depends_on:
+      postgres:
+        condition: service_healthy

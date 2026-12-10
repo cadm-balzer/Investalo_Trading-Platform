@@ -8,7 +8,7 @@ import threading
 import time
 
 from .futures_demo_signals import (
-    SYMBOLS, WARM_BARS, boundary, closed_signal_candles, public_demo_signals_get,
+    SYMBOLS, WARM_BARS, boundary, closed_signal_candles, public_demo_signals_get, public_live_signals_get,
 )
 from investalo_trading.capital_digest import digest
 from investalo_trading.futures_capital_signals import CapitalHour
@@ -26,6 +26,8 @@ class DemoWarmupWindow:
 
 
 class DemoWarmupSource:
+    source_domain = "bitget-demo-native-warmup/1"
+
     def __init__(self, *, fetch=public_demo_signals_get, clock=lambda: datetime.now(timezone.utc)):
         if not callable(fetch) or not callable(clock):
             raise ValueError("native public candle source required")
@@ -69,7 +71,7 @@ class DemoWarmupSource:
             frames = tuple(CapitalHour(tuple(values[(s, "trade")][i] for s in symbols),
                 tuple(values[(s, "mark")][i] for s in symbols)) for i in range(WARM_BARS))
             observed = max(at for _, _, at, _ in results)
-            source = digest(("bitget-demo-native-warmup/1", symbols, end,
+            source = digest((self.source_domain, symbols, end,
                 tuple((pair, at, sha) for pair, _, at, sha in results)))
             window = DemoWarmupWindow(symbols, end, frames, observed, source)
             self.window = window
@@ -82,3 +84,12 @@ class DemoWarmupSource:
                 or not 1 <= count <= WARMUP_BATCH or offset+count > WARM_BARS):
             raise ValueError("bounded original warmup slice required")
         return self.collect(symbols, end).frames[offset:offset+count]
+
+
+class LiveWarmupSource(DemoWarmupSource):
+    """Collect the same complete H1 windows from the production Futures market."""
+
+    source_domain = "bitget-live-native-warmup/1"
+
+    def __init__(self, *, fetch=public_live_signals_get, clock=lambda: datetime.now(timezone.utc)):
+        super().__init__(fetch=fetch, clock=clock)

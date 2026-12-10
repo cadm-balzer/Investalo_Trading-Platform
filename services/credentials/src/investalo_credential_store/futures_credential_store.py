@@ -27,6 +27,11 @@ class FuturesCredentialStore(CredentialStore):
             raise StoreRejected(ErrorCode.ACCESS_DENIED)
         return snapshot
 
+    def worker_context(self):
+        with self._session() as cursor:
+            cursor.execute("SELECT * FROM platform.bitget_live_worker_context(%s)", (self._account,))
+            return _row(cursor, 6)
+
     def _save(self, cursor, action, binding, old_revision, old_storage, payload):
         if (binding.connection_mode != LIVE_FUTURES_KEY_MODE
                 or (binding.tenant_id, binding.user_id, binding.platform_account_id) !=
