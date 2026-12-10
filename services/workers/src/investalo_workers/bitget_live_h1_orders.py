@@ -1,7 +1,7 @@
 """Private live H1 pilot entry, add-ons and emergency reduction."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 import re
 from uuid import UUID, uuid5
 
@@ -9,9 +9,10 @@ from investalo_bitget import parse
 from investalo_bitget.futures_demo_signals import SYMBOLS, boundary
 from investalo_bitget.futures_live_order import LiveMarketLimits, LiveOrderCommand, LiveOrderScope, digest
 from investalo_bitget.futures_live_settlement import LiveMoneyBaseline
+from investalo_bitget.futures_live_stop import LiveNativeStop
 from investalo_trading.bitget_live_capital import QUANTUM
 from investalo_trading.futures_capital_research import basket_stage_capitals
-from investalo_trading.futures_capital_signals import capital_add_on_price_ceiling
+from investalo_trading.futures_capital_signals import capital_add_on_price_ceiling, capital_protective_stop
 from investalo_trading.futures_signals import IndicatorParameters
 from investalo_trading.indicators import advance
 from investalo_trading.models import IndicatorState, precise
@@ -65,7 +66,7 @@ class LiveFirstOrderApproval:
 
 
 class LiveH1FirstOrder:
-    def __init__(self, *, observer, reconciliation, read_start, read_first_approval, lease, send):
+    def __init__(self, *, observer, reconciliation, read_start, read_first_approval, lease, send, send_stop=None):
         if type(observer) is not LiveH1Observer or type(reconciliation) is not LiveH1Reconciliation:
             raise ValueError("native H1 source and authenticated live journal required")
         self.observer = observer
@@ -75,6 +76,7 @@ class LiveH1FirstOrder:
         self.read_first_approval = read_first_approval
         self.lease = lease
         self.send = send
+        self.send_stop = send_stop
         self.clock = observer.clock
 
     @precise
@@ -83,13 +85,13 @@ class LiveH1FirstOrder:
         self.reconciliation.restore_activity()
         if self.outbox.pending is not None:
             return "order_reconciliation"
+        if self.outbox.native_stop is not None:
+            return self._sync_native_stop(self.outbox.native_stop)
         if self.outbox.has_attempts:
             return self._manage_first_basket()
 
         now = self.clock()
         hour = boundary(now)
-        if now - hour >= SIGNAL_TTL:
-            return "waiting_h1_close"
         setup = self.observer.read_setup()
         if setup.account_status == "paused":
             return "account_paused"
@@ -98,6 +100,8 @@ class LiveH1FirstOrder:
         scope = self.outbox.scope
         if type(first) is not LiveFirstOrderApproval or not first.valid_for(start, scope, now):
             return "waiting_for_first_order_approval"
+        if now - hour >= SIGNAL_TTL:
+            return "waiting_h1_close"
 
         window = self.observer.warmup.collect(start.symbols, hour)
         if (window.end != hour or window.frames[-1].close_time != hour or window.symbols != start.symbols
@@ -189,13 +193,24 @@ class LiveH1FirstOrder:
         if admission.blockers or native is None or native.margin != sum(fill.margin_delta for _, fill in rows):
             return "exit_account_blocked"
         if prior_attempt.side != "sell" and last_price > first_fill.quote / first_fill.quantity * Decimal(".45"):
-            return self._add_on(rows, setup, start, hour, window, market, last_price, cohort, native, money, binding)
+            state = self._add_on(rows, setup, start, hour, window, market, last_price, cohort, native, money, binding)
+            if state == "basket_add_ons_locked" and self.send_stop is not None:
+                return self._protect_native(None)
+            return state
+        return self._dispatch_exit(rows, setup, market, last_price, cohort, money, binding)
+
+    def _dispatch_exit(self, rows, setup, market, last_price, cohort, money, binding):
+        opening, first_fill = rows[0]
+        _, last = rows[-1]
+        prior_attempt = self.outbox.last_attempt
+        scope = self.outbox.scope
+        now = self.clock()
         row, = (row for row in market.contracts if row["symbol"] == opening.symbol)
         limits = LiveMarketLimits.from_contract(row, opening.symbol)
         tick = self._price_tick(row)
         if market.earliest_at is None or market.earliest_at > market.observed_at:
             return "exit_evidence_expired"
-        expires = min(market.earliest_at + QUOTE_TTL, money.first_at + QUOTE_TTL, admission.expires_at)
+        expires = min(market.earliest_at + QUOTE_TTL, money.first_at + QUOTE_TTL, cohort.expires_at)
         if not market.observed_at <= now < expires:
             return "exit_evidence_expired"
 
@@ -217,6 +232,124 @@ class LiveH1FirstOrder:
         self.outbox.dispatch(command, authorize=authorize, lease=lease, money_baseline=LiveMoneyBaseline(money, tick, 1),
                              transport=lambda packet: self.send(command, packet), clock=self.clock)
         return "order_reconciliation"
+
+    def _sync_native_stop(self, stop):
+        setup = self.observer.read_setup()
+        client, binding = self.observer.account_client(setup)
+
+        def guard():
+            if (self.reconciliation._key(self.observer.read_setup()) != self.reconciliation._key(setup)
+                    or self.outbox.native_stop != stop):
+                raise ValueError("live protection scope changed")
+
+        pending = client.read_stop_plans(binding.owner, binding, stop, history=False)
+        guard()
+        if pending:
+            (plan,) = pending
+            plan_id, trigger = stop.match(plan)
+            if trigger != stop.trigger:
+                return "native_stop_pending"
+            if not stop.confirmed:
+                stop = replace(stop, plan_id=plan_id, confirmed=True, previous=None)
+                self.outbox.record_native_stop(stop)
+            return self._protect_native(stop)
+
+        history = client.read_stop_plans(binding.owner, binding, stop, history=True)
+        guard()
+        matching = [row for row in history if row.get("clientOid") == stop.client_oid]
+        if len(matching) != 1 or matching[0].get("planStatus") != "executed":
+            return "native_stop_pending"
+        result = self.outbox.settle_native_stop(client=client, owner=binding.owner, binding=binding,
+                                              history=matching[0], before_commit=guard)
+        return "native_stop_closed" if result is not None else "native_stop_pending"
+
+    @precise
+    def _protect_native(self, previous):
+        if self.send_stop is None:
+            return "native_stop_pending"
+        rows = self.outbox.settlements
+        opening, _ = rows[0]
+        _, latest = rows[-1]
+        symbol = opening.symbol
+        if any(command.side != "buy" for command, _ in rows) or not latest.remaining_quantity:
+            raise ValueError("full live basket protection requires the existing owned long")
+        now = self.clock()
+        window = self.observer.warmup.collect(SYMBOLS, boundary(now))
+        indicator = IndicatorState()
+        for frame in window.frames:
+            indicator = advance(indicator, frame.trade[window.symbols.index(symbol)], IndicatorParameters())
+        market = self.observer.market.read()
+        trade_price = next(mark.price for mark in market.trade if mark.symbol == symbol)
+        setup = self.observer.read_setup()
+        client, binding = self.observer.account_client(setup)
+        scope = self.outbox.scope
+        cohort, money = client.capture_entry(binding.owner, binding, scope, contract=symbol)
+        now = self.clock()
+        plan_id = previous.plan_id if previous is not None else None
+        admission = self.outbox.assess_admission(cohort, binding=binding, now=now, capital=None, basket_limit=3,
+            allow_blank_grant=client.allow_blank_grant, native_stop_id=plan_id)
+        target = money.target(symbol)
+        if (admission.blockers or target is None or target.margin != sum(result.margin_delta for _, result in rows)):
+            return "native_stop_account_blocked"
+        if plan_id is not None and not any(
+                item.symbol == symbol and item.family == "profit_loss" and item.native_id == plan_id
+                for item in cohort.pending):
+            return "native_stop_pending"
+        if market.earliest_at is None or market.earliest_at > market.observed_at:
+            return "native_stop_evidence_expired"
+        expires = min(market.earliest_at + QUOTE_TTL, money.first_at + QUOTE_TTL, cohort.expires_at)
+        if not market.observed_at <= now < expires:
+            return "native_stop_evidence_expired"
+
+        row, = (row for row in market.contracts if row["symbol"] == symbol)
+        fee = parse.amount(row.get("takerFeeRate"))
+        if fee is None or not 0 < fee < 1:
+            raise ValueError("live protective exit fee unconfirmed")
+        tick = self._price_tick(row)
+        quantity = latest.remaining_quantity
+        breakeven_quote = sum(result.quote - result.fee for _, result in rows) - target.funding
+        old_trigger = previous.trigger if previous else None
+        trigger = capital_protective_stop(quantity, breakeven_quote, fee, NATIVE_ENTRY_PRICE_FACTOR - 1,
+                                         old_trigger, indicator, trade_price)
+        trigger = (trigger / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+        if old_trigger is not None and (trigger <= old_trigger or trigger >= trade_price):
+            # Confirmed native plan stays authoritative. A refreshed observed
+            # before-image keeps the eventual wallet/bills proof bounded.
+            same_money = (previous.baseline.snapshot.cash == money.cash
+                          and previous.baseline.snapshot.positions == money.positions)
+            if same_money and now - previous.at < timedelta(hours=1):
+                return "native_stop_active"
+            trigger = old_trigger
+            refresh = True
+        elif trigger >= trade_price:
+            return self._dispatch_exit(rows, setup, market, trade_price, cohort, money, binding)
+        else:
+            refresh = False
+
+        limits = LiveMarketLimits.from_contract(row, symbol)
+        command = LiveOrderCommand(scope, str(uuid5(UUID(opening.command_id), money.source_sha256)), symbol,
+            "sell", quantity, quantity, limits, trigger, opening.frozen_capital, opening.capital_revision,
+            setup.credential_revision,
+            digest(("bitget-live-trailing/1", market.source_digest, window.source_digest,
+                    cohort.response_hashes, latest.native_order_digest)), expires)
+        baseline = LiveMoneyBaseline(money, tick, latest.cycle)
+        stop = LiveNativeStop(command, baseline, money.last_at, trigger, None if refresh else old_trigger, plan_id, refresh)
+        lease = None if refresh else self.lease(setup, scope, expires)
+
+        def guard(expected):
+            if (self.reconciliation._key(self.observer.read_setup()) != self.reconciliation._key(setup)
+                    or self.outbox.settlements != rows or self.outbox.native_stop != expected
+                    or self.clock() >= expires):
+                raise ValueError("live stop scope changed")
+            cohort.check(binding, self.clock())
+
+        guard(previous)
+        self.outbox.record_native_stop(stop)
+        if refresh:
+            return "native_stop_active"
+        guard(stop)
+        self.send_stop(lease, stop, self.clock())
+        return "native_stop_pending"
 
     def _add_on(self, rows, setup, start, hour, window, market, last_price, cohort, native, money, binding):
         opening, _ = rows[0]

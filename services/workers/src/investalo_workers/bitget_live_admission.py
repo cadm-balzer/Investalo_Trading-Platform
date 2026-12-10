@@ -43,7 +43,7 @@ class LiveAdmission:
 @precise
 def assess_live_admission(
     cohort: LiveAccountCohort, *, binding, now, capital, basket_limit,
-    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool, allow_blank_grant=False,
+    owned: tuple[OwnedLiveBasket, ...], unresolved_order: bool, allow_blank_grant=False, native_stop_id=None,
 ) -> LiveAdmission:
     """Reserve whole budgets and exclude manual exposure by contract.
 
@@ -62,7 +62,9 @@ def assess_live_admission(
     native = {}
     for position in cohort.positions:
         native.setdefault(position.symbol, []).append(position)
-    pending = {order.symbol for order in cohort.pending}
+    pending = {order.symbol for order in cohort.pending if not (
+        native_stop_id is not None and cohort.contract.symbol in expected and order.symbol == cohort.contract.symbol
+        and order.family == "profit_loss" and order.native_id == native_stop_id)}
     blockers = []
     if unresolved_order:
         blockers.append("order_reconciliation")

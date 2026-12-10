@@ -238,12 +238,17 @@ class LiveOrderObservation:
     updated_at: datetime | None = None
 
 
-def observe_order(response, command, *, attempted_at, now):
+def observe_order(response, command, *, attempted_at, now, stop_child_id=None):
     """Match native order detail to the attempt. An ACK alone carries no fill evidence."""
     raw, observed = parse.envelope(response)
     if type(raw) is not dict or not timedelta(0) <= now - observed <= timedelta(seconds=5):
         raise ValueError("fresh live order detail required")
-    expected = {"symbol": command.symbol, "clientOid": command.client_oid, "marginCoin": "USDT",
+    identity = {"clientOid": command.client_oid}
+    if stop_child_id is not None:
+        if command.side != "sell":
+            raise ValueError("native stop must close the recorded long")
+        identity = {"orderId": order_id(stop_child_id)}
+    expected = {"symbol": command.symbol, **identity, "marginCoin": "USDT",
                 "marginMode": "isolated", "posMode": "one_way_mode", "orderType": "market",
                 "side": command.side, "reduceOnly": "YES" if command.side == "sell" else "NO"}
     for key, value in expected.items():

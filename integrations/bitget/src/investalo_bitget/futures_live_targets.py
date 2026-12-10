@@ -7,11 +7,12 @@ PRODUCT = (("productType", "USDT-FUTURES"),)
 POSITIONS = "/api/v2/mix/position/all-position"
 ORDERS = "/api/v2/mix/order/orders-pending"
 PLANS = "/api/v2/mix/order/orders-plan-pending"
+PLAN_HISTORY = "/api/v2/mix/order/orders-plan-history"
 CONFIG = "/api/v2/mix/account/account"
 FILLS = "/api/v2/mix/order/fills"
 DETAIL = "/api/v2/mix/order/detail"
 BILLS = "/api/v2/mix/account/bill"
-READ_PATHS = frozenset((POSITIONS, ORDERS, PLANS, CONFIG, FILLS, DETAIL, BILLS))
+READ_PATHS = frozenset((POSITIONS, ORDERS, PLANS, PLAN_HISTORY, CONFIG, FILLS, DETAIL, BILLS))
 ORDER_STATUSES = ("live", "partially_filled")
 PLAN_TYPES = ("normal_plan", "track_plan", "profit_loss")
 
@@ -64,6 +65,25 @@ def order_detail_target(contract, client_oid):
     return DETAIL, PRODUCT + (("symbol", symbol(contract)), ("clientOid", client_oid))
 
 
+def stop_client_oid(value):
+    if type(value) is not str or re.fullmatch("ivs[0-9a-f]{29}", value) is None:
+        raise BitgetRejected(ErrorCode.INVALID_REQUEST)
+    return value
+
+
+def stop_plan_target(contract, client, *, history, cursor=None):
+    query = PRODUCT + (("symbol", symbol(contract)), ("planType", "profit_loss"), ("limit", "100"))
+    if history:
+        query += (("clientOid", stop_client_oid(client)),)
+    if cursor is not None:
+        query += (("idLessThan", order_id(cursor)),)
+    return PLAN_HISTORY if history else PLANS, query
+
+
+def stop_child_target(contract, native_id):
+    return DETAIL, PRODUCT + (("symbol", symbol(contract)), ("orderId", order_id(native_id)))
+
+
 def bills_target(start_ms, end_ms, cursor=None):
     if (type(start_ms) is not int or type(end_ms) is not int
             or not 0 < start_ms < end_ms < 10**15 or end_ms - start_ms > 30 * 86400000):
@@ -91,8 +111,10 @@ def validate_live_read(path, parameters):
                                                        int(start), int(end), cursor):
                     return
     elif path == DETAIL:
-        if len(parameters) == 3 and (path, parameters) == order_detail_target(parameters[1][1], parameters[2][1]):
-            return
+        if len(parameters) == 3:
+            target = stop_child_target if parameters[2][0] == "orderId" else order_detail_target
+            if (path, parameters) == target(parameters[1][1], parameters[2][1]):
+                return
     elif path == BILLS:
         if len(parameters) in (5, 6):
             start, end = parameters[2][1], parameters[3][1]
@@ -100,6 +122,14 @@ def validate_live_read(path, parameters):
                 cursor = parameters[5][1] if len(parameters) == 6 else None
                 if (path, parameters) == bills_target(int(start), int(end), cursor):
                     return
+    elif path == PLAN_HISTORY and len(parameters) in (5, 6):
+        cursor = parameters[5][1] if len(parameters) == 6 else None
+        if (path, parameters) == stop_plan_target(parameters[1][1], parameters[4][1], history=True, cursor=cursor):
+            return
+    elif path == PLANS and len(parameters) in (4, 5) and parameters[1][0] == "symbol":
+        cursor = parameters[4][1] if len(parameters) == 5 else None
+        if (path, parameters) == stop_plan_target(parameters[1][1], None, history=False, cursor=cursor):
+            return
     elif len(parameters) in (3, 4):
         family = parameters[1][1]
         cursor = parameters[3][1] if len(parameters) == 4 else None

@@ -305,7 +305,7 @@ class LiveMoneyCancellation:
 
 
 @precise
-def reconcile_live_money(command, baseline, observation, execution, after, pages, *, attempted_at, now):
+def reconcile_live_money(command, baseline, observation, execution, after, pages, *, attempted_at, now, native_stop=False):
     """Money sources must explain the order and all activity in its wallet window."""
     if (type(command) is not LiveOrderCommand or type(baseline) is not LiveMoneyBaseline
             or type(observation) is not LiveOrderObservation or observation.state not in ("filled", "canceled")
@@ -349,6 +349,8 @@ def reconcile_live_money(command, baseline, observation, execution, after, pages
             or execution.native_order_id != observation.native_id or execution.quantity != observation.quantity
             or not execution.fills):
         raise ValueError("native executions do not belong to the live order")
+    native_full_close = (native_stop is True and command.side == "sell"
+                         and execution.quantity == command.before_quantity)
     previous, current = {p.key: p for p in before.positions}, {p.key: p for p in after.positions}
     old, new = before.target(command.symbol), after.target(command.symbol)
     trade, funding = [], {}
@@ -357,7 +359,8 @@ def reconcile_live_money(command, baseline, observation, execution, after, pages
             trade.append(row)
         elif row.kind == "contract_settle_fee" and row.fee == ZERO and before.last_at < row.at:
             positions = [p for p in before.positions if p.symbol == row.symbol]
-            if len(positions) != 1 or positions[0].key not in current:
+            if len(positions) != 1 or (positions[0].key not in current
+                    and not (native_full_close and positions[0].key == (command.symbol, "long"))):
                 raise ValueError("unallocated live funding overlaps an order")
             funding.setdefault(positions[0].key, []).append(row)
         else:

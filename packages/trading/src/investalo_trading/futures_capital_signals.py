@@ -267,6 +267,17 @@ def _finish(state, at, body, **changes):
 
 
 @precise
+def capital_protective_stop(quantity, breakeven_quote, exit_fee_rate, slippage, last_stop, indicator, trade_price):
+    floor = max(ZERO, breakeven_quote) / (quantity * (1 - exit_fee_rate) * (1 - slippage))
+    candidates = [floor]
+    if last_stop is not None:
+        candidates.append(last_stop)
+    if indicator.bullish and indicator.supertrend is not None and ZERO < indicator.supertrend < trade_price:
+        candidates.append(indicator.supertrend)
+    return max(candidates)
+
+
+@precise
 def _protect(profile, economic, signal, basket, trade_price, *, evaluate_price=True):
     if not basket.quantity:
         return signal
@@ -282,17 +293,10 @@ def _protect(profile, economic, signal, basket, trade_price, *, evaluate_price=T
     if not signal.protected and (not evaluate_price or trade_price < basket.average_entry * D("1.05")):
         return replace(signal, exit_reasons=tuple(dict.fromkeys(reasons)))
     contract = profile.plan.contracts[profile.plan.symbols.index(basket.symbol)]
-    numerator = (basket.quantity * basket.average_entry + basket.entry_fees + basket.exit_fees
-                 - basket.realized_price_pnl - basket.funding_net)
-    floor = max(ZERO, numerator) / (
-        basket.quantity * (1 - contract.protective_exit_fee_rate) * (1 - profile.slippage))
-    candidates = [floor]
-    if signal.stop is not None:
-        candidates.append(signal.stop)
-    indicator = signal.protection_indicator
-    if indicator.bullish and indicator.supertrend is not None and ZERO < indicator.supertrend < trade_price:
-        candidates.append(indicator.supertrend)
-    stop = max(candidates)
+    breakeven_quote = (basket.quantity * basket.average_entry + basket.entry_fees + basket.exit_fees
+                       - basket.realized_price_pnl - basket.funding_net)
+    stop = capital_protective_stop(basket.quantity, breakeven_quote, contract.protective_exit_fee_rate,
+                                   profile.slippage, signal.stop, signal.protection_indicator, trade_price)
     if evaluate_price and trade_price <= stop:
         reasons.append("net_breakeven_floor_crossed")
     return replace(signal, protected=True, rearmed=False, stop=stop,
