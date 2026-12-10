@@ -6,9 +6,10 @@ Kurzanleitung, Zugangspflege und CBT-Handelskapital. Das **Portfolio** zeigt
 den hinterlegten Verbindungsstatus und Kapitalbetrag.
 
 1. Einen Cockpit-Passkey unter **Sicherheit** aktivieren.
-2. Im Bitget-Classic-Echtgeldkonto einen separaten API-Key mit Leserechten
-   für Kontoinformationen und USDT-M Futures erstellen. Als einzige IP die
-   im Cockpit eingeblendete Server-IP eintragen.
+2. Im Bitget-Classic-Echtgeldkonto einen separaten API-Key erstellen.
+   Für Kontoinformationen und USDT-M Futures **Read-only (Nur Lesen)**
+   wählen. Als einzige IP die im Cockpit eingeblendete Server-IP eintragen.
+   Die spätere Handelsfreigabe verwendet einen eigenen Read-Write-Schlüssel.
 3. API-Key, Secret und API-Passphrase im Cockpit eintragen. Die Abfrage mit
    dem Passkey und anschließend die angezeigte Änderung bestätigen.
 4. Das gewünschte Cockpit-Handelskapital in USDT speichern. Bei 10.000 USDT

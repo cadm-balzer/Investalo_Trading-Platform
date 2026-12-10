@@ -4,6 +4,7 @@
  * trusted caller's preview. No HTTP route, credential intake or runtime key.
  * Raw bodies, signing keys and signed assertions never enter handle storage.
  */
+import { ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import { createHash } from "node:crypto";
 import {
   canonicalUuid, credentialInteger, deriveActionTarget, parseCredentialActionMetadata,
@@ -268,5 +269,8 @@ export async function executePasskeyCredentialFlow(
       !equal(metadata.account, grant.metadata.account) ||
       !equal(metadata.connection, result)) throw rejected();
     return result;
-  } catch { throw rejected(); }
+  } catch (error) {
+    if (error instanceof ReadOnlyPermissionsRequired) throw error;
+    throw rejected();
+  }
 }

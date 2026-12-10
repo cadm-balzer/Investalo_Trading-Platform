@@ -7,7 +7,7 @@ from uuid import UUID
 from investalo_bitget import (
     AccountBinding, BitgetRejected, ClassicReadClient, OwnerContext,
 )
-from investalo_bitget.models import address
+from investalo_bitget.models import ErrorCode as BitgetErrorCode, address
 from investalo_credentials import AADBinding, KEKRing
 
 from .client import CredentialStore, ConnectFactory, _db_error, _row
@@ -159,6 +159,8 @@ class PasskeyBitgetOnboarding(_PrivateImmutable):
             if isinstance(error, OnboardingRejected):
                 raise OnboardingRejected(error.code) from None
             if isinstance(error, BitgetRejected):
+                if self._require_usdt_futures and error.code is BitgetErrorCode.PERMISSION_REJECTED:
+                    raise OnboardingRejected("read_only_permissions_required") from None
                 raise OnboardingRejected("broker_rejected") from None
             if isinstance(error, StoreRejected):
                 raise OnboardingRejected(error.code.value) from None

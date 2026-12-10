@@ -1,3 +1,4 @@
+import { ReadOnlyPermissionsRequired } from "../src/lib/credential-read-only-error.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Session } from "../src/lib/auth.ts";
@@ -510,4 +511,20 @@ test("explicit UTF8 JSON media type preserves private bytes without normalizatio
     "start", f.ports);
   assert.equal(response.status, 200);
   assert.deepEqual(f.calls, [original]);
+});
+
+test("a definitive permissions rejection is projected only to the original current session", async () => {
+  const f = fixture("execute");
+  const execute = async () => { throw new ReadOnlyPermissionsRequired(); };
+  const response = await handlePasskeyCredentialHttp(request("execute"), "execute", { ...f.ports, execute });
+  assert.equal(response.status, 422);
+  assert.deepEqual(await response.json(), { error: "read_only_permissions_required" });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+
+  let reads = 0;
+  const rotated = await handlePasskeyCredentialHttp(request("execute"), "execute", {
+    ...f.ports, execute, session: async () => ++reads === 3 ? copyBound({ authEpoch: 5 }) : copyBound(),
+  });
+  assert.equal(rotated.status, 400);
+  assert.doesNotMatch(await rotated.text(), /read_only_permissions_required/);
 });

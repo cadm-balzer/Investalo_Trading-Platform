@@ -3,6 +3,7 @@
  * correlate the original core objects; durable007/008 consumption remains the
  * authority. Nothing is written to session storage, and a restart fails closed.
  */
+import { ReadOnlyPermissionsRequired } from "./credential-read-only-error.ts";
 import {
   canonicalUuid, credentialAction, credentialInteger, type CredentialAction,
 } from "./credential-action-contracts.ts";
@@ -204,8 +205,10 @@ export function createPasskeyCredentialBrowserFlow(
         if (state.phase !== "granted") throw fail();
         return await executePasskeyCredentialFlow(state.ports,
           proofSession(bound, now()), state.value, body, consent);
-      } catch { throw fail(); }
-      finally { if (state) release(state.lease); }
+      } catch (error) {
+        if (error instanceof ReadOnlyPermissionsRequired) throw error;
+        throw fail();
+      } finally { if (state) release(state.lease); }
     },
     cancel(bound, flowToken) {
       try { release(take(bound, flowToken).lease); }

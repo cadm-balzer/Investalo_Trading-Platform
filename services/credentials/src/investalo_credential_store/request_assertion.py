@@ -24,7 +24,7 @@ class OnboardingRejected(ValueError):
     CODES = frozenset(("authentication_required", "invalid_request", "access_denied",
                        "concurrent_change", "identity_conflict", "broker_rejected",
                        "unavailable", "key_unavailable", "authentication_failed",
-                       "invalid_record", "crypto_failure", "invalid_context"))
+                       "invalid_record", "crypto_failure", "invalid_context", "read_only_permissions_required"))
 
     def __init__(self, code: str):
         self.code = code if code in self.CODES else "unavailable"
