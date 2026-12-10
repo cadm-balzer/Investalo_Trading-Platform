@@ -9,13 +9,12 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 from . import parse
-from .futures_live_targets import PRODUCT, order_id, symbol
+from .futures_live_targets import order_detail_target, order_id, symbol
 from .models import uid
 from .signing import ORIGIN, RedactedHeaders, hmac_sha256_base64, Credentials
 
 SCHEMA = "bitget-classic-live-order/1"
 PLACE = "/api/v2/mix/order/place-order"
-DETAIL = "/api/v2/mix/order/detail"
 
 
 def canonical(value):
@@ -157,7 +156,8 @@ class LiveOrderCommand:
         return PLACE, canonical(request_body)
 
     def detail(self):
-        return DETAIL + "?" + urlencode(PRODUCT + (("symbol", self.symbol), ("clientOid", self.client_oid)))
+        path, parameters = order_detail_target(self.symbol, self.client_oid)
+        return path + "?" + urlencode(parameters)
 
 
 @dataclass(frozen=True, repr=False)
@@ -233,6 +233,9 @@ class LiveOrderObservation:
     fee: Decimal | None
     observed_at: datetime
     response_sha256: str
+    quote_volume: Decimal | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 def observe_order(response, command, *, attempted_at, now):
@@ -270,7 +273,12 @@ def observe_order(response, command, *, attempted_at, now):
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     started_ms = (attempted_at - epoch) // timedelta(milliseconds=1)
     observed_ms = (observed - epoch) // timedelta(milliseconds=1)
-    if not started_ms <= parse.timestamp_ms(raw.get("cTime")) <= parse.timestamp_ms(raw.get("uTime")) <= observed_ms:
+    created_ms = parse.timestamp_ms(raw.get("cTime"))
+    updated_ms = parse.timestamp_ms(raw.get("uTime"))
+    if not started_ms <= created_ms <= updated_ms <= observed_ms:
         raise ValueError("live order clock mismatch")
+    quote = parse.amount(raw.get("quoteVolume"))
     return LiveOrderObservation(order_id(raw.get("orderId")), state, quantity, average, fee, observed,
-                                hashlib.sha256(response.body).hexdigest())
+                                hashlib.sha256(response.body).hexdigest(), quote,
+                                epoch + timedelta(milliseconds=created_ms),
+                                epoch + timedelta(milliseconds=updated_ms))

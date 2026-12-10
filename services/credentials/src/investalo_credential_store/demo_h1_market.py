@@ -24,16 +24,26 @@ UNIVERSE = tuple(sorted(SYMBOLS))
 
 
 def public_get(target):
+    return _public_market_get(target, demo=True)
+
+
+def public_live_get(target):
+    return _public_market_get(target, demo=False)
+
+
+def _public_market_get(target, *, demo):
     if target not in TARGETS:
-        raise DemoRejected("unsupported_demo_market_target")
+        raise DemoRejected("unsupported_demo_market_target" if demo else "unsupported_live_market_target")
     tls = ssl.create_default_context()
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=tls), _NoRedirect())
-    with opener.open(Request("https://api.bitget.com"+target,
-            headers={"paptrading": "1", "Accept": "application/json"}), timeout=3) as r:
+    headers = {"Accept": "application/json"}
+    if demo:
+        headers["paptrading"] = "1"
+    with opener.open(Request("https://api.bitget.com"+target, headers=headers), timeout=3) as r:
         body = r.read(1024*1024+1)
         if r.status != 200 or len(body) > 1024*1024:
-            raise DemoRejected("demo_market_response_unconfirmed")
+            raise DemoRejected("demo_market_response_unconfirmed" if demo else "live_market_response_unconfirmed")
         return ReadResponse(200, body)
 
 
@@ -55,6 +65,8 @@ class NativeMarketView:
 
 
 class DemoH1MarketSource:
+    source_domain = "demo-native-market/1"
+
     def __init__(self, fetch=public_get, clock=lambda: datetime.now(timezone.utc)):
         self.fetch, self.clock = fetch, clock
 
@@ -87,7 +99,14 @@ class DemoH1MarketSource:
             tuple(LedgerMark(s, amount(quotes[s], "lastPr")) for s in UNIVERSE),
             tuple(LedgerMark(s, amount(quotes[s], "markPrice")) for s in UNIVERSE),
             tuple((s, amount(quotes[s], "askPr")) for s in UNIVERSE), max(t for _, t in parsed),
-            digest(("demo-native-market/1", tuple(hashlib.sha256(r.body).hexdigest() for r in replies))))
+            digest((self.source_domain, tuple(hashlib.sha256(r.body).hexdigest() for r in replies))))
+
+
+class LiveH1MarketSource(DemoH1MarketSource):
+    source_domain = "live-native-market/1"
+
+    def __init__(self, fetch=public_live_get, clock=lambda: datetime.now(timezone.utc)):
+        super().__init__(fetch, clock)
 
 
 @precise

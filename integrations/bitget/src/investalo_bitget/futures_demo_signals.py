@@ -50,12 +50,21 @@ def signal_url(symbol, end, kind="trade"):
 
 def public_demo_signals_get(symbol, end, *, timeout_seconds=3, kind="trade"):
     """Fixed keyless GET, Demo header, bounded body, no redirect/proxy/retry."""
+    return _public_signals_get(symbol, end, timeout_seconds, kind, demo=True)
+
+
+def public_live_signals_get(symbol, end, *, timeout_seconds=3, kind="trade"):
+    """Fixed keyless GET for the production Futures H1 market."""
+    return _public_signals_get(symbol, end, timeout_seconds, kind, demo=False)
+
+
+def _public_signals_get(symbol, end, timeout_seconds, kind, *, demo):
     if type(timeout_seconds) not in (float, int) or not .05 <= timeout_seconds <= 3:
         raise ValueError("bounded public request timeout required")
-    request = Request(signal_url(symbol, end, kind), headers={
-        "Accept": "application/json", "paptrading": "1",
-        "User-Agent": "Investalo-demo-h1-monitor/1",
-    }, method="GET")
+    headers = {"Accept": "application/json", "User-Agent": "Investalo-live-h1-monitor/1"}
+    if demo:
+        headers.update({"paptrading": "1", "User-Agent": "Investalo-demo-h1-monitor/1"})
+    request = Request(signal_url(symbol, end, kind), headers=headers, method="GET")
     tls = ssl.create_default_context()
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     try:

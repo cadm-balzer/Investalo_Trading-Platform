@@ -10,6 +10,7 @@ from time import time
 from uuid import UUID, uuid4
 
 import pytest
+from psycopg.errors import InsufficientPrivilege
 
 from investalo_bitget.signing import FUTURES_PATH, INFO_PATH
 from investalo_bitget.transport import ReadResponse
@@ -192,6 +193,7 @@ def test_direct_futures_key_uses_read_checks_and_preserves_the_passkey_lock(cred
     denied("authentication_required", lambda: old_executor.apply(action, token=signed, body=body))
     assert calls == []
     store, executor = services(f, ring, transport, r, require_usdt_futures=True, key_mode=LIVE_FUTURES_KEY_MODE)
+    assert store.worker_context()[1:] == (None, None, None, None, 0)
     answer = executor.apply(action, token=signed, body=body)
     assert completion(r) == ["completed"]
     assert calls == [INFO_PATH, FUTURES_PATH]
@@ -200,6 +202,11 @@ def test_direct_futures_key_uses_read_checks_and_preserves_the_passkey_lock(cred
     assert stored.snapshot.binding.broker_uid == broker.uid
     assert stored.snapshot.binding.credential_revision == (2 if upgrade else 1)
     assert decode_credentials(stored.payload)._api_key == fields["credentials"]["api_key"]
+    assert store.worker_context()[1:] == (answer.connection_id, answer.credential_revision,
+                                         answer.storage_version, None, 0)
+    with pytest.raises(InsufficientPrivilege):
+        with connect_as("b") as db:
+            db.execute("SELECT * FROM platform.bitget_live_worker_context(%s)", (f["account_a"],))
     legacy_store, _ = services(f, ring, transport, r)
     from investalo_credential_store.models import StoreRejected
     with pytest.raises(StoreRejected):
@@ -211,6 +218,7 @@ def test_direct_futures_key_uses_read_checks_and_preserves_the_passkey_lock(cred
     r = issue(f, "revoke", revoke_body)
     _, executor = services(f, ring, transport, r, require_usdt_futures=True, key_mode=LIVE_FUTURES_KEY_MODE)
     assert executor.apply("revoke", token=token(r), body=revoke_body).status == "revoked"
+    assert store.worker_context()[1:] == (None, None, None, None, 0)
     assert calls == [INFO_PATH, FUTURES_PATH]
 
 
