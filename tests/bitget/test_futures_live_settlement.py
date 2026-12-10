@@ -42,6 +42,9 @@ class FinancialBroker(Broker):
         super().__init__()
         self.order, self.zero = order, zero
         self.event_at = AT
+        self.native_order_id = "71234567890"
+        self.trade_bill_id = "512"
+        self.cash_basis = D("10000")
         self.clock = AT - timedelta(seconds=1)
         self.identity["authorities"] = ["coow", "cpow", "stor"]
         self.other = foreign_funding
@@ -74,8 +77,8 @@ class FinancialBroker(Broker):
         else:
             own = position("BTCUSDT", qty="0.006", average="10000", margin="30", fee="0.10", pnl="4")
         self.positions = [] if self.order.side == "sell" and D(self.fill_quantity) == self.order.quantity else [own]
-        self.bill_rows = [bill("512", self.order.side, "BTCUSDT", self.pnl, self.fee)]
-        cash = D("10000") + D(self.pnl) + D(self.fee)
+        self.bill_rows = [bill(self.trade_bill_id, self.order.side, "BTCUSDT", self.pnl, self.fee)]
+        cash = self.cash_basis + D(self.pnl) + D(self.fee)
         if self.other:
             self.positions.append(position("ETHUSDT", qty="2", average="15", margin="15", fee="0.01", funding="-0.20"))
             self.bill_rows.append(bill("511", "contract_settle_fee", "ETHUSDT", "-0.20", "0"))
@@ -95,12 +98,12 @@ class FinancialBroker(Broker):
             assert target["clientOid"] == self.order.client_oid
             timestamp = str(int(self.event_at.timestamp() * 1000))
             if self.zero:
-                return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp)
-            return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp, state="filled" if D(self.fill_quantity) == self.order.quantity else "canceled",
+                return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp, orderId=self.native_order_id)
+            return detail(self.order, self.clock, cTime=timestamp, uTime=timestamp, orderId=self.native_order_id, state="filled" if D(self.fill_quantity) == self.order.quantity else "canceled",
                           baseVolume=self.fill_quantity, quoteVolume=self.quote, priceAvg=self.fill_price, fee=self.fee)
         cursor = target.get("idLessThan")
         if packet.path == FILLS:
-            assert target["orderId"] == "71234567890"
+            assert target["orderId"] == self.native_order_id
             fill = dict(tradeId="228", symbol=self.order.symbol, side=self.order.side, orderId=target["orderId"],
                         baseVolume=self.fill_quantity, price=self.fill_price, quoteVolume=self.quote, profit=self.pnl,
                         posMode="one_way_mode", cTime=str(int(self.event_at.timestamp() * 1000)),

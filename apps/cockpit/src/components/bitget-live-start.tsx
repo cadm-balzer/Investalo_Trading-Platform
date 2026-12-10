@@ -2,8 +2,8 @@
 
 import { useRef, useState } from "react";
 import { browserBytes, serializeBrowserProofAssertion } from "@/lib/passkey-browser-proof";
-import { formatLiveCapital } from "@/lib/bitget-live-capital-contract";
-import type { LiveStartPreview, LiveStartStatus } from "@/lib/bitget-live-start-contract";
+import { formatLiveCapital, parseLiveCapitalInput } from "@/lib/bitget-live-capital-contract";
+import { BITGET_LIVE_SYMBOLS, type LiveStartPreview, type LiveStartStatus } from "@/lib/bitget-live-start-contract";
 
 export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
   { initial: LiveStartStatus; csrf: string; capitalRevision: number; canPrepare: boolean }) {
@@ -11,6 +11,9 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
   const [preview, setPreview] = useState<LiveStartPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const [firstSymbol, setFirstSymbol] = useState("");
+  const [firstNotional, setFirstNotional] = useState("");
+  const maximum = parseLiveCapitalInput(firstNotional);
   const inFlight = useRef(false);
 
   async function post<T>(action: "prepare" | "finish" | "pause", body: Record<string, unknown>): Promise<T> {
@@ -25,7 +28,9 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true);
     try {
-      if (action === "prepare") setPreview(await post<LiveStartPreview>("prepare", { capital_revision: capitalRevision }));
+      if (action === "prepare") setPreview(await post<LiveStartPreview>("prepare", {
+        capital_revision: capitalRevision, first_symbol: firstSymbol, first_max_planned_notional: maximum,
+      }));
       else if (action === "pause") {
         setStatus(await post<LiveStartStatus>("pause", { revision: status.revision }));
         setPreview(null);
@@ -62,11 +67,27 @@ export function BitgetLiveStart({ initial, csrf, capitalRevision, canPrepare }:
         <dt>CBT-Handelskapital</dt><dd>{formatLiveCapital(preview.capital)} USDT</dd>
         <dt>Handelsgrenzen</dt><dd>Isoliert, {preview.leverage}× Hebel, maximal {preview.basketLimit} gleichzeitige Baskets</dd>
         <dt>Kontrakte</dt><dd>{preview.symbols.join(", ")}</dd>
+        <dt>Erster Echtgeldauftrag</dt>
+        <dd>{preview.firstOrder.symbol} · geplanter Höchstwert {formatLiveCapital(preview.firstOrder.maxPlannedNotional)} USDT
+          · Freigabe für {preview.firstOrder.validSeconds / 3600} Stunden</dd>
       </dl>
-      <button type="button" disabled={busy} onClick={() => void change("finish")}>Echtgeldstart per Passkey bestätigen</button>
+      <button type="button" disabled={busy} onClick={() => void change("finish")}>Start und erste Echtgeldorder per Passkey freigeben</button>
       <button type="button" disabled={busy} onClick={() => setPreview(null)}>Abbrechen</button>
     </> : <>
-      <button type="button" disabled={busy || unknown || !canPrepare} onClick={() => void change("prepare")}>
+      <div className="form-grid">
+        <label>Kontrakt für die erste Echtgeldorder
+          <select value={firstSymbol} disabled={busy || !canPrepare} onChange={event => setFirstSymbol(event.target.value)}>
+            <option value="">Kontrakt auswählen</option>
+            {BITGET_LIVE_SYMBOLS.map(symbol => <option key={symbol}>{symbol}</option>)}
+          </select>
+        </label>
+        <label>Geplanter Höchstwert in USDT
+          <input type="text" inputMode="decimal" maxLength={21} value={firstNotional} disabled={busy || !canPrepare}
+            onChange={event => setFirstNotional(event.target.value)} />
+        </label>
+      </div>
+      <button type="button" disabled={busy || unknown || !canPrepare || !firstSymbol || maximum === null || Number(maximum) < 5}
+        onClick={() => void change("prepare")}>
         Startbedingungen prüfen
       </button>
       {status.state !== "paused" && <button type="button" disabled={busy || unknown}

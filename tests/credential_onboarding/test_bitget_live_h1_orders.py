@@ -40,6 +40,7 @@ class Pilot:
         self.approval = LiveFirstOrderApproval(SCOPE, UUID(int=23), self.start.receipt_id,
                                                "BTCUSDT", D("150"), AT + timedelta(hours=1))
         self.sent = []
+        self.last_price = "10000"
         self.contract_clock_skew = timedelta(0)
         self.warmup = LiveWarmupSource(fetch=lambda _symbol, end, **_: self.reply(rows(end)),
                                        clock=lambda: self.broker.clock)
@@ -54,7 +55,7 @@ class Pilot:
                 minLever="1", maxLever="50", sizeMultiplier="0.001", minTradeNum="0.001",
                 minTradeUSDT="5", maxMarketOrderQty="10000", pricePlace="1", priceEndStep="1") for s in UNIVERSE],
                 skew=self.contract_clock_skew)
-        return self.reply([dict(symbol=s, lastPr="10000", markPrice="10000", askPr="10000") for s in UNIVERSE])
+        return self.reply([dict(symbol=s, lastPr=self.last_price, markPrice=self.last_price, askPr=self.last_price) for s in UNIVERSE])
 
     def worker(self, journal):
         read_setup = lambda: self.setup
@@ -70,10 +71,15 @@ class Pilot:
 
     def send(self, command, packet):
         assert packet.method == "POST" and packet.body == command.placement()[1]
-        assert json.loads(packet.body)["reduceOnly"] == "NO"
+        assert json.loads(packet.body)["reduceOnly"] == ("YES" if command.side == "sell" else "NO")
         self.sent.append(command)
         self.broker.order = command
         self.broker.event_at = self.broker.clock
+        if command.side == "sell":
+            self.broker.native_order_id = "71234567891"
+            self.broker.trade_bill_id = "513"
+            self.broker.cash_basis = D(self.broker.wallet["accountEquity"]) - D(self.broker.wallet["unrealizedPL"])
+            self.broker.fill_price, self.broker.quote, self.broker.pnl, self.broker.fee = "4400", "44", "-56", "-0.03"
         self.broker.clear_or_fill()
         raise TimeoutError("lost native order acknowledgement")
 
@@ -92,17 +98,17 @@ def test_h1_single_attempt_restarts_with_get_only_and_confirms_money(tmp_path):
     pilot.broker.wait(1)
     with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=minimum) as restored:
         worker = pilot.worker(restored)
-        assert worker.once() == "first_order_observed"
+        assert worker.once() == "first_basket_open"
         assert restored.pending is None and restored.has_attempts
         _, result = restored.settlements[0]
         assert (result.cycle, result.quantity, result.quote, result.margin_delta, result.fee) == (
             1, D("0.01"), D(100), D(50), D("-0.06"))
         seen = len(pilot.broker.requests)
-        assert worker.once() == "first_order_observed"
+        assert worker.once() == "first_basket_open"
         with pytest.raises(ValueError, match="already been attempted"):
             restored.dispatch(buy(), authorize=lambda _: pytest.fail("first order cannot be repeated"),
                 lease=lease(), transport=pilot.send, clock=lambda: pilot.broker.clock, first_only=True)
-        assert len(pilot.broker.requests) == seen and len(pilot.sent) == 1
+        assert len(pilot.broker.requests) > seen and len(pilot.sent) == 1
         assert all(request.method == "GET" for request in pilot.broker.requests)
 
 
@@ -172,3 +178,34 @@ def test_live_https_sender_uses_exact_target_and_never_sends_altered_body(monkey
         with pytest.raises(BitgetRejected):
             send_live_market_order(command, altered)
     assert len(sent) == 1
+
+
+def test_first_owned_basket_can_reduce_only_after_pause_and_capital_change(tmp_path):
+    pilot = Pilot()
+    path = tmp_path / "live.jsonl"
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, create=True) as journal:
+        worker = pilot.worker(journal)
+        with pytest.raises(TimeoutError):
+            worker.once()
+        pilot.broker.wait(1)
+        assert worker.once() == "first_basket_open"
+
+        pilot.setup = replace(pilot.setup, account_status="paused", capital=D("90"), capital_revision=2)
+        pilot.start = None
+        pilot.approval = None
+        pilot.last_price = "4400"
+        with pytest.raises(TimeoutError):
+            worker.once()
+        exit_command = journal.pending
+        assert exit_command.side == "sell" and exit_command.quantity == D(".01")
+        assert exit_command.frozen_capital == pilot.sent[0].frozen_capital
+        assert exit_command.placement()[1] == pilot.sent[1].placement()[1]
+        checkpoint = journal.receipt
+
+    pilot.broker.wait(1)
+    with LiveOrderOutbox.open(path, scope=SCOPE, key=KEY, minimum=checkpoint) as recovered:
+        assert pilot.worker(recovered).once() == "first_order_observed"
+        assert recovered.pending is None
+        close = recovered.trade_rows()[-1]
+        assert close["closes_cycle"] and D(close["realized_pnl"]) == D("-56")
+        assert len(pilot.sent) == 2

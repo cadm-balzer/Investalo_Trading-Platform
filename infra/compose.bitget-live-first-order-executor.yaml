@@ -1,0 +1,18 @@
+# Private single-entry pilot mode. Requires the original journal and its external restore receipt.
+services:
+  bitget-live-h1-observer:
+    command: [python, -m, investalo_credential_store.bitget_live_h1_runtime, --bitget-live-h1-orders]
+    environment:
+      BITGET_LIVE_FIRST_ORDER_EXECUTOR: "1"
+    volumes:
+      - type: bind
+        source: ./local/bitget-live-order-config
+        target: /run/bitget-live-order-config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local/bitget-live-order-state
+        target: /run/bitget-live-order-state
+        bind:
+          create_host_path: false

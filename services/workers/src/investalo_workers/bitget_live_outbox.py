@@ -59,6 +59,7 @@ class LiveOrderOutbox:
         self._handle, self._scope, self._key = handle, scope, key
         self._head, self._sequence, self._commands = "0" * 64, 0, set()
         self._pending, self._unknown = None, False
+        self._last_attempt = None
         self._baseline = None
         self._settlements = []
         self._native_orders, self._funding = set(), set()
@@ -131,6 +132,7 @@ class LiveOrderOutbox:
                 if self._baseline is not None:
                     self._baseline.check(command, self._attempted_at)
                 self._pending = command
+                self._last_attempt = command
                 self._commands.add(command.command_id)
             elif event["kind"] == "cancel_unfilled":
                 if (self._pending is None or self._baseline is not None or event.get("command_id") != self._pending.command_id
@@ -165,6 +167,12 @@ class LiveOrderOutbox:
         with self._lock:
             self._guard()
             return bool(self._commands)
+
+    @property
+    def last_attempt(self):
+        with self._lock:
+            self._guard()
+            return self._last_attempt
 
     @property
     def pending(self):
@@ -268,6 +276,7 @@ class LiveOrderOutbox:
             self._write(event)
             self._baseline = money_baseline
             self._pending, self._attempted_at = command, now
+            self._last_attempt = command
             self._commands.add(command.command_id)
             if authorize(command) != approval:
                 raise ValueError("live authorization changed after attempt was recorded")
