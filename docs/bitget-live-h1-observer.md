@@ -47,6 +47,16 @@ die native Order-ID, den Kontrakt, die Seite und die ursprünglichen
 Ausführungszeiten gebunden. Der finanzielle Status bleibt bis zum Abgleich
 von Margin und Funding offen.
 
+Wenn der H1-Lauf ein wiederhergestelltes Echtgeldjournal erhält, bearbeitet
+er den ursprünglichen Versuch vor neuen Marktsignalen. Er prüft die
+gebundene Schlüssel- und Speicherversion erneut vor dem Journalcommit.
+Eine neue Kapitalrevision verändert die bereits versuchte Order nicht.
+Bestätigte Füllungen können danach über den getrennten Journal-Login
+publiziert werden. Nach verlorener Datenbankbestätigung sendet der
+Wiederanlauf nur die bereits bestätigten Journalzeilen erneut an die
+idempotente Datenbankfunktion. Der Produktionsbeobachter läuft weiter
+ohne Orderjournal und ohne den separaten Journal-Login.
+
 Das optionale Compose-Overlay startet einen separaten, privaten
 Beobachter und schreibt dessen Status authentifiziert in ein
 betreibereigenes Verzeichnis. Der Status weist Ausführung als deaktiviert
