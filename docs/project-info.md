@@ -3,10 +3,33 @@ Du bist Expert Developer und spezialisiert auf Finanzthemen und automatisierte p
 
 # Projekt
 Ziel dieses Projektes ist die vollständige Entwicklung und Betrieb eines vollständig autark laufenden Handelssystems. Das System soll selbstlernend sein und sich stetig weiter verbessern um die gesetzten Trades dauerhaft profitabel zu halten.
-Das System soll ein modernes, interaktives und responsives Dashboard/Cockpit bereit stellen. Das Dashboard/Cockpit soll unter anderem Trading Statistiken der jeweiligen Konto anzeigen. Ebenso soll eine Darstellung des Gesamtportfolios vorhanden sein. Ebenso soll die Möglichkeit geschaffen werden Assets einem Backtest mit den vorhandenen Strategien unterziehen zu können. Die Backtest Ergebnisse sollen grafisch aufbereitet dargestellt werden. Das Dashboard soll Overlays enthalten um detailinfos anzeigen zu können. Es soll einen Setup Userbereich geben wo der User seine API Keys eintragen kann. Das gesamte System soll Mandantenfähig sein und perspektivisch vielen Usern bereit gestellt werden.
+Das System soll ein modernes, interaktives und responsives Dashboard/Cockpit bereit stellen. Das Dashboard/Cockpit soll unter anderem Trading Statistiken der jeweiligen Konto anzeigen. Ebenso soll eine Darstellung des Gesamtportfolios vorhanden sein. Ebenso soll die Möglichkeit geschaffen werden Assets einem Backtest mit den vorhandenen Strategien unterziehen zu können. Die Backtest Ergebnisse sollen grafisch aufbereitet dargestellt werden. Das Dashboard soll Overlays enthalten um detailinfos anzeigen zu können. Es soll einen Setup Userbereich geben wo der User seine API Keys eintragen kann. Das System soll mandantenfähig sein.
+
+Produktentscheidung vom 05.12.2026: Investalo wird für den Eigengebrauch und einen kleinen, persönlich eingeladenen Bekanntenkreis entwickelt. Ein öffentliches Kundenprodukt und seine Vermarktung werden später separat entschieden, wenn der private Betrieb zuverlässig läuft. Die separate Entscheidung zum Echtgeldbetrieb nach Q28 gilt auch für den Bekanntenkreis.
 Es soll mit mehreren Platformen handeln können. Darunter Metatrader 5 für zb eine FTMO Challange aber auch mit der Crypto Börse Bitget.
 Auf dem Dashboard sollen auch Marktinfos angezeigt werden. Darunter je nach Marktbereich unterteilt daten wie "Fear & Greed Index", "COT Daten", "Zentralbank Zinsen", etc. Ein Newsfeed und Wirtschaftskalender runden die Info Darstellung ab.
 Der Wunsch ist ein profitabeles Handelssystem mit Dashboardübersicht zu haben was die wichtigsten Märkte bedienen kann.
+
+## Spätere Nutzerverwaltung im Privatpilot
+
+- Der Admin verwaltet Nutzerkonten und lädt einzelne Personen ein. Jeder
+  Nutzer hinterlegt und verwaltet seine eigenen API-Schlüssel oder seine
+  eigene MT5-Verbindung in den Kontoeinstellungen. Die Verbindung ist
+  eindeutig an Nutzer, Handelskonto und Umgebung gebunden.
+- Die Freigaben für Crypto-Trading, FTMO-Trading und die jeweilige Strategie
+  sind standardmäßig aus. Vor der Aktivierung bestätigt der Nutzer die
+  einschlägigen Risikohinweise ausdrücklich und erteilt die passende
+  Freigabe für den automatischen Handel. Jede Freigabe ist einzeln
+  widerrufbar. Demo und Echtgeld haben getrennte Freigaben.
+- Investalo protokolliert Nutzer, Zeitpunkt, Version der Risikohinweise und
+  Umfang der Freigabe sowie spätere Widerrufe. Der Handelsdienst prüft vor
+  dem Start und vor dem Versand neuer Einstiegs- oder Aufstockungsorders
+  die aktuellen Freigaben für Konto, Umgebung, Handelsfunktion und Strategie.
+- Bei Deaktivierung werden neue Einstiege und Aufstockungen gesperrt.
+  Wie laufende Orders, offene Positionen und bestehende Schutzorders
+  behandelt werden, wird vor der Umsetzung festgelegt und im Cockpit bei
+  der Deaktivierung angezeigt. Die aufsichtsrechtliche und vertragliche
+  Prüfung für die jeweilige Kontoanbindung bleibt eine separate Entscheidung.
 
 # Tradingstrategien
 Crypto Basket = Shortterm Investing = Wir arbeiten hier mit mehreren Kaufeinstiegen. Das bestehende Kontokapital wird auf mehrere Einstiege aufgeteilt und in Schritten investiert wenn der Markt fällt. Vorab wird ein fester Betrag vom Konto festgelegt der in das Asset investiert werden soll. Dieser Betrag wird für die Einstiege aufgeteilt.
@@ -46,6 +69,12 @@ Du läufst in Codex auf einem dedizierten Ubuntu 26.04 virtuellen Server.
 Du kannst Subagents erstellen und das System vollständig nach den Anforderungen einrichten. Tools Installieren und mit externen APIs sprechen und die benötigten Infos zu bekommen. Du kannst als Root User auf dem System argieren.
 Als Public Domain steht "cockpit.investalo.de" zur Verfügung. Sobald Dienste public erreichbar gestellt werden müssen diese entsprechend abgesichert werden und dem neusten Stand der Technik entsprechen. Sensible Daten wie API Keys, Kundendaten, Logins müssen zwingend besonders geschützt werden!
 
+## Builds auf dem Entwicklungsserver
+
+Vor größeren Builds verfügbaren RAM, Swap und Plattenplatz prüfen. Builds und
+größere Tests nacheinander ausführen. Builds mit niedrigerer CPU-Priorität
+starten, wenn auf dem Server Dienste laufen. Gezielt die betroffenen Komponenten
+bauen. Das Cockpit verwendet die vorhandene Next.js-Konfiguration mit einem Worker.
 
 # Tools
 Es stehen aktuell folgende externe Tools zum Beispiel als Datenquellen zur Verfügung:

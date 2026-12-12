@@ -12,7 +12,7 @@ import { DemoPositions } from "./demo-positions";
 
 const money = (v: string | null) => v === null ? "—" :
   `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(Number(v))} USDT`;
-export function DemoAccountPanel({ tenantId, csrf, marketTest = false }: { tenantId: string; csrf?: string; marketTest?: boolean }) {
+export function DemoAccountPanel({ tenantId, csrf, debug }: { tenantId: string; csrf: string; debug?: { marketTest: boolean } }) {
   const [snapshot, setData] = useState<DemoAccount | null>(null), [error, setError] = useState(""),
     [busy, setBusy] = useState(false), [tick, setTick] = useState(0), [now, setNow] = useState(Date.now());
   const [startup, setStartup] = useState<DemoStartup | null>(null), [checking, setChecking] = useState(false),
@@ -64,7 +64,7 @@ export function DemoAccountPanel({ tenantId, csrf, marketTest = false }: { tenan
         const value = parseDemoAccount(await response.json(), tenantId);
         if (!disposed) { setData(value); setError(""); setNow(Date.now()); }
       } catch {
-        if (!disposed) setError("Kontodaten derzeit nicht bestätigt. Der zuletzt empfangene Stand bleibt sichtbar.");
+        if (!disposed) setError("Kontodaten derzeit nicht bestätigt.");
       } finally { pending = false; if (!disposed) setBusy(false); }
     }
     void refresh();
@@ -73,14 +73,37 @@ export function DemoAccountPanel({ tenantId, csrf, marketTest = false }: { tenan
     document.addEventListener("visibilitychange", visible);
     return () => { disposed = true; controller.abort(); clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [tenantId, tick]);
+  const refresh = <button type="button" className="button secondary" disabled={busy || checking} onClick={() => setTick(v => v + 1)}>
+    {busy ? "Wird aktualisiert …" : "Aktualisieren"}</button>;
+  const accountStatus = error ? <p role="status">{error}
+    {data && !debug && " Der zuletzt empfangene Stand bleibt sichtbar."}
+    {" "}<Link href="/security/credentials/demo-trading">Zugang prüfen</Link></p> :
+    !data ? <p role="status">Demo-Kontodaten werden geladen …</p> : null;
+
+  if (debug) return <section className="panel">
+    <div className="section-heading"><h2>Bitget-Demotests</h2>{refresh}</div>
+    {accountStatus}
+    <div className="card-heading"><div><h3>Demo-Handelsstart vorbereiten</h3>
+      <p>Prüfe Kontoeinstellungen und offene Aufträge für den ersten Test mit 2× Hebel und isolierter Margin.</p></div>
+      <button type="button" className="button secondary" disabled={busy || checking || !data} onClick={() => void inspect("startup")}>
+        {checking ? "Wird geprüft …" : "Startprüfung"}</button></div>
+    {startupError && <p role="status">{startupError}</p>}
+    {report && <DemoStartupReport data={report} />}
+    <div className="card-heading"><div><h3>Ersten BTC-Test vorbereiten</h3>
+      <p>Prüfe BTC und das gesamte Konto und berechne eine kleine Ordervorschau.</p></div>
+      <button type="button" className="button secondary" disabled={busy || checking || !data}
+        onClick={() => void inspect("btc-market")}>{checking ? "Wird geprüft …" : "BTC-Testvorschau"}</button></div>
+    {proposal && <DemoBTCTestReport data={proposal} />}
+    {debug.marketTest && data && <DemoMarketOrder key={`${tenantId}:${data.account_id}:${csrf}`}
+      tenantId={tenantId} accountId={data.account_id} csrf={csrf} />}
+  </section>;
+
   const stale = !!data && now - Date.parse(data.observed_at) > 60000;
   return <section className="panel">
     <div className="section-heading"><h2>Bitget Futures-Konto</h2><span className="badge neutral">DEMO · USDT</span></div>
     <div className="card-heading"><p className="panel-intro">Kontowert, verfügbare Margin und offene Positionen aus deinem Demo-Konto.</p>
-      <button type="button" className="button secondary" disabled={busy || checking} onClick={() => setTick(v => v + 1)}>
-        {busy ? "Wird aktualisiert …" : "Aktualisieren"}</button></div>
-    {error && <p role="status">{error} <Link href="/security/credentials/demo-trading">Zugang prüfen</Link></p>}
-    {!data && !error && <p role="status">Demo-Kontodaten werden geladen …</p>}
+      {refresh}</div>
+    {accountStatus}
     {data && <>
       <p><span className={`badge ${stale || error ? "warning" : "neutral"}`}>{stale || error ? "LETZTER STAND" : "AKTUALISIERT"}</span>
         {" "}Stand: {new Date(data.observed_at).toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</p>
@@ -96,18 +119,5 @@ export function DemoAccountPanel({ tenantId, csrf, marketTest = false }: { tenan
     </>}
     {data && <DemoSignalsPanel key={`${tenantId}:${data.account_id}`} tenantId={tenantId}
       accountId={data.account_id} positions={data.positions} csrf={csrf} />}
-    <div className="card-heading"><div><h3>Demo-Handelsstart vorbereiten</h3>
-      <p>Prüfe Kontoeinstellungen und offene Aufträge für den ersten Test mit 2× Hebel und isolierter Margin.</p></div>
-      <button type="button" className="button secondary" disabled={busy || checking || !data} onClick={() => void inspect("startup")}>
-        {checking ? "Wird geprüft …" : "Startprüfung"}</button></div>
-    {startupError && <p role="status">{startupError}</p>}
-    {report && <DemoStartupReport data={report} />}
-    <div className="card-heading"><div><h3>Ersten BTC-Test vorbereiten</h3>
-      <p>Prüfe BTC und das gesamte Konto und berechne eine kleine Ordervorschau.</p></div>
-      <button type="button" className="button secondary" disabled={busy || checking || !data}
-        onClick={() => void inspect("btc-market")}>{checking ? "Wird geprüft …" : "BTC-Testvorschau"}</button></div>
-    {proposal && <DemoBTCTestReport data={proposal} />}
-    {marketTest && csrf && data && <DemoMarketOrder key={`${tenantId}:${data.account_id}:${csrf}`}
-      tenantId={tenantId} accountId={data.account_id} csrf={csrf} />}
   </section>;
 }

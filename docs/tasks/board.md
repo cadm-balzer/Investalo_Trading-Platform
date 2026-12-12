@@ -8,6 +8,18 @@ konkrete Nutzerentscheidung, `BLOCKED` benötigt Voraussetzung, `DONE` geprüft.
 Ein Ticket wird mit Ergebnis, Prüfbeleg und gegebenenfalls Commit abgeschlossen.
 Priorität `P0` ist kritisch, `P1` Kernumfang, `P2` Ausbau.
 
+09.12.2026: IP-008/IP-014, Account Settings produktiv mit Commit `9d77432`.
+Migration `023_account_settings` nach geprüfter Sicherung angewandt. API und
+Cockpit einzeln erneuert. HTTPS-Seiten, Weiterleitungen und Zugriffsschutz
+geprüft. Der signierte Demo-Workerstatus meldet `running`, das vorhandene
+Journalpräfix ist verifiziert. [PR 144](https://github.com/cadm-balzer/Investalo_Trading-Platform/pull/144)
+
+IP-015/IP-016: [Admin Debug](../user-management.md) bündelt die Startprüfung,
+BTC-Testvorschau und den BTC-Market-Demotest unter Admin Settings. PR 143
+(`e16d1c7`) ist seit 09.12.2026 produktiv. 1.363 Cockpit-Tests, begrenzter
+Image-Build, Rollenprüfung im Image und Produktions-HTTPS geprüft. Der
+Cockpit-Container wurde erneuert und der Demo-Worker meldet `running`.
+
 IP-015/IP-016: [Konsistente native Teilfüllungsrundung](
 ../bitget-demo-native-rounding.md) Implementierung/Deployment `DONE`,
 05.12.2026. Gemeinsamer finanzieller Durchschnittsvergleich verhindert
@@ -519,7 +531,7 @@ erfordert zusätzlich operative Anbindung.
 | IP-020 | P0 / P4 | BLOCKED | MT5-Heimnetzbridge und Legacyportierung im MVP | Ausgehendes HTTPS, Demo-/Gerätebindung; Auth/Risk/Lotsizing/Zeitkausalität, ein Writer/Konto |
 | IP-021 | P2 / P7 | BLOCKED | Makro, Kalender und News integrieren | Rechte/Quoten/Provider geklärt; Point-in-time und Datenalter |
 | IP-022 | P2 / P7 | BLOCKED | KI-Prüfung von RSI-Signalen im Shadow Mode und Kandidatenpromotion | Q33/IP-013/021/055; Marktphase/Fear & Greed/News/Halving-Kontext, historischer Wissensstand und prospektiver Vergleich. Provider/Datenschutz/Aufrufbudget und Variante festlegen;6%/8% bleiben außerhalb der KI bindend. Hebel/variable Stufen separat validieren |
-| IP-023 | P2 / P8 | WAITING_DECISION | Öffentliches Kundenprodukt definieren | Privatpilot; neue Scope-, Rechts-, Lizenz- und Betriebsentscheidung |
+| IP-023 | P2 / P8 | WAITING_DECISION | Öffentliches Kundenprodukt definieren | Entscheidung vom 05.12.2026: Eigengebrauch und persönlich eingeladener Bekanntenkreis. Öffentliches Angebot erst nach zuverlässigem Privatbetrieb und separater Produkt-, Rechts-, Lizenz- und Betriebsentscheidung bewerten. |
 | IP-024 | P0 / P3–P4 | IN_PROGRESS | Manuellen Crypto-Paperpuffer und Nutzerinformation umsetzen | Domainvorschau/Bestätigung/Risk implementiert; echte MFA-Schrittbestätigung, UI/Worker/optionale E-Mail folgen |
 | IP-025 | P1 / P1–P3 | DONE | Lokales Fundament zur Zwischenabnahme bereitstellen | Gepinnte Builds, 82 automatisierte Tests und 28 reale HTTPS-/MFA-/BFF-Prüfpunkte bestanden; kein fertiger M1-Pilot |
 | IP-026 | P1 / P2–P3 | DONE | Lokalen Daten-/Research-/Ergebnisablauf schließen | 540 reale BTC-H4-Kerzen importiert; 132 Tests und 32 reale HTTPS-Prüfpunkte bestanden, einschließlich Offlineworker und Equitykurve |

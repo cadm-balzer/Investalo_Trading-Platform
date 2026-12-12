@@ -3,6 +3,7 @@
 PR114/main563d49c ist verifiziert. Der Nutzer verlangt den Start des
 genehmigten kleinen Demotests. Drei eigene Next-/mTLS-POSTs verbinden
 Vorbereitung, genau einmaligen Versand und lesenden Statusabgleich.
+Die Oberfläche liegt unter **Admin Settings → Admin Debug**.
 Die Installation wird nur durch die beiden expliziten Markettestflags
 und `compose.demo-market-test.yaml` aktiviert; Standardinstallationen
 behalten ihre bisherigen Routen.

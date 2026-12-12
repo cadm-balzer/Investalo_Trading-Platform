@@ -13,6 +13,10 @@ nachträglich wechseln. Der letzte aktive Admin kann seine Gruppe nicht verlasse
 | Admin | Eigener Mandant | Ja |
 | Member | Eigener Mandant | Nein |
 
+**Admin Settings → Admin Debug** bündelt bei aktivierter Demo-Kontosynchronisierung
+die Startprüfung, die BTC-Testvorschau und den separat aktivierten
+BTC-Market-Demotest.
+
 Die bestehende mandantenbezogene API-Rolle `owner` gilt für den jeweils eigenen
 Mandanten. Migration `021` ergänzt davon unabhängige Plattformgruppen und das
 Recht `manage_users`. Die API prüft das aktuelle Gruppenrecht bei jedem Zugriff.
